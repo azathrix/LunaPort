@@ -126,6 +126,55 @@ test("拒绝哈希不符和版本倒退", async (t) => {
     false,
   );
 });
+test("鸣潮直启只传本机当前版本的资源档位，旧包和空目录不参与", async (t) => {
+  const root = path.join(fixture(t), "鸣潮 & test's game");
+  const exe = path.join(root, "Wuthering Waves.exe");
+  const put = (name, data = "") => {
+    const p = path.join(root, name);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, JSON.stringify(data));
+  };
+  put("Wuthering Waves.exe");
+  put("Client/Content/HD/test.pak");
+  put("Client/Content/UHD/test.sig");
+  const launched = [];
+  const run = async (ps, args, options) => {
+    assert.match(ps, /powershell\.exe$/i);
+    assert.ok(!args.join(" ").includes(exe));
+    assert.equal(options.windowsHide, true);
+    assert.equal(options.env.LUNAPORT_WUWA_EXE, exe);
+    launched.push(options.env.LUNAPORT_WUWA_ARGS);
+  };
+  await kuro.launch(exe, run);
+  put("Client/Content/SD/test.pak");
+  put("launcherDownloadConfig.json", {
+    bundles: { SD: { version: "3.7.1" }, HD: { version: "3.8.0" } },
+  });
+  await kuro.launch(exe, run);
+  put("launcherDownloadConfig/common.json", { version: "3.8.1" });
+  await assert.rejects(kuro.launch(exe, run), /校验修复/);
+  put("launcherDownloadConfig/sd.json", { version: "3.8.1" });
+  await kuro.launch(exe, run);
+  put("Client/Content/UHD/test.pak");
+  put("launcherDownloadConfig/uhd.json", { version: "3.8.1" });
+  await kuro.launch(exe, run);
+  await assert.rejects(
+    kuro.launch(path.join(root, "Client-Win64-Shipping.exe"), run),
+    /根目录/,
+  );
+  await assert.rejects(
+    kuro.launch(exe, async () => {
+      throw Error("cancel");
+    }),
+    /启动失败/,
+  );
+  assert.deepEqual(launched, [
+    "-krqlv=hd",
+    "-krqlv=hd",
+    "-krqlv=sd",
+    "-krqlv=uhd",
+  ]);
+});
 test("鸣潮不把预下载目录当成已安装版本", async (t) => {
   const r = fixture(t);
   const dest = "Client/Binaries/Win64/Client-Win64-Shipping.exe";

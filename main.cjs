@@ -781,29 +781,16 @@ async function handle(action, a = {}) {
       if (busy(id)) throw Error("请先完成或取消更新");
       const p = a.official ? g.launcher : g.exe;
       assertExe(p);
-      const ok = await dialog.showMessageBox(win, {
-        type: "question",
-        message:
-          "启动 " +
-          g.name +
-          (g.custom ? "" : g.region === "global" ? " · 外服" : " · 国服") +
-          "？",
-        detail: p,
-        buttons: ["取消", "启动"],
-        defaultId: 0,
-        cancelId: 0,
-      });
-      if (ok.response === 1) {
+      if (!a.official && (id === "wuwa" || id === "wuwa-global")) {
+        await kuro.launch(p);
+      } else {
         const error = await shell.openPath(p);
         if (error) throw Error(error);
-        if (!a.official) {
-          const usage = record(state, id, "launch");
-          write();
-          return usage;
-        }
-        return true;
       }
-      return false;
+      if (a.official) return true;
+      const usage = record(state, id, "launch");
+      write();
+      return usage;
     }
     case "export": {
       const p = (
