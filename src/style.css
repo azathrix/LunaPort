@@ -774,3 +774,36 @@ footer .pin.lit {
 .no-match {
   grid-column: 1/-1;
 }
+.app-version {
+  color: #e4e8fb;
+  font:
+    600 12px/1.4 "Segoe UI",
+    sans-serif;
+  letter-spacing: 0;
+  white-space: nowrap;
+  padding: 3px 8px;
+  border: 1px solid #ffffff26;
+  background: #0d153475;
+  border-radius: 7px;
+}
+.direct {
+  color: #ffdf9d;
+  background: #ffe09818;
+}
+@media (max-width: 1080px) {
+  header strong {
+    margin-right: 8px;
+  }
+  nav {
+    gap: 6px;
+  }
+  header .wordmark {
+    width: 100px;
+  }
+  .entry {
+    flex-wrap: wrap;
+  }
+  .entry .fill {
+    min-width: 170px;
+  }
+}

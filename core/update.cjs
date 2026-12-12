@@ -168,4 +168,4 @@ async function install(root, m, old, signal, tick, request = fetch) {
   }
   return path.join(base, m.entry);
 }
-module.exports = { url, manifest, validate, install };
+module.exports = { url, manifest, validate, install, relative };

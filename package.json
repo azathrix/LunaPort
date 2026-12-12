@@ -1,7 +1,7 @@
 {
   "name": "lunaport",
   "productName": "LunaPort",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0-rc.2",
   "main": "main.cjs",
   "license": "GPL-3.0",
   "description": "LunaPort 月港游戏启动器",
@@ -20,11 +20,15 @@
       "core/**/*",
       "games.json"
     ],
+    "asarUnpack": [
+      "core/**/*",
+      "games.json"
+    ],
     "win": {
       "icon": "build/icon.ico"
     },
     "portable": {
-      "artifactName": "LunaPort.exe"
+      "artifactName": "LunaPort-${version}-${arch}.exe"
     },
     "directories": {
       "output": "release"

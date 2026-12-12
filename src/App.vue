@@ -26,6 +26,7 @@ import {
   LoaderCircle,
 } from "@lucide/vue";
 type Job = {
+  stage?: string;
   id: string;
   status: string;
   total: number;
@@ -34,6 +35,8 @@ type Job = {
 };
 type Mode = "auto" | "pin" | "quiet";
 type Game = {
+  direct?: boolean;
+  directRoot?: string;
   region: "cn" | "global" | "local";
   mode: Mode;
   plays: number;
@@ -382,6 +385,8 @@ function drop(e: DragEvent) {
   else notify(t("请拖入 EXE 文件", "Drop an EXE file"));
 }
 function status(x: Game) {
+  if (x.direct && !x.ready)
+    return t("可独立安装 · 实验性", "Direct install · Beta");
   if (x.region === "global" && !x.ready && !x.official)
     return t("待绑定外服客户端", "Link global client");
   if (x.update) return t("可更新至 ", "Update to ") + x.remote;
@@ -393,7 +398,19 @@ function status(x: Game) {
   if (x.official) return t("通过官方启动器管理", "Official launcher");
   return t("未关联本地程序", "Not linked");
 }
+function activeJob(x: Game) {
+  return !!x.job && ["running", "paused", "queued"].includes(x.job.status);
+}
+async function direct(x: Game) {
+  tab.value = 2;
+  if (!activeJob(x)) await refresh("direct", { id: x.id });
+}
 function label(x: Game) {
+  if (activeJob(x)) return t("查看进度", "View progress");
+  if (x.direct && (!x.ready || x.update))
+    return x.ready
+      ? t("独立更新", "Update directly")
+      : t("独立安装", "Install directly");
   if (x.update && x.source) return t("下载安装", "Install");
   if (x.update && x.official) return t("前往更新", "Update via launcher");
   if (x.ready) return t("开始游戏", "Play");
@@ -419,6 +436,11 @@ async function start(x: Game, official: boolean) {
   }
 }
 async function run(x: Game) {
+  if (activeJob(x)) {
+    tab.value = 2;
+    return;
+  }
+  if (x.direct && (!x.ready || x.update)) return direct(x);
   if (x.source && x.update) {
     tab.value = 2;
     return refresh("download", { id: x.id });
@@ -474,6 +496,7 @@ onMounted(async () => {
   await refresh();
   selected.value = data.value.last;
   loaded.value = true;
+  document.title = "LunaPort v" + data.value.version;
   api.ready(catalogCount);
   if (data.value.auto) void check(true);
 });
@@ -517,7 +540,12 @@ onMounted(async () => {
           class="wordmark"
           src="/logo.png"
           alt="LunaPort"
-      /></strong>
+        /><small
+          class="app-version"
+          :title="t('月港启动器版本', 'LunaPort version')"
+          >v{{ data.version }}</small
+        ></strong
+      >
       <nav>
         <button
           v-for="(name, i) in tabs"
@@ -672,7 +700,7 @@ onMounted(async () => {
           g.pre
             ? t("可预下载 ", "Preload ") + g.pre
             : g.remote
-              ? t("最新版本 ", "Latest ") + g.remote
+              ? t("游戏版本 ", "Game version ") + g.remote
               : g.source
                 ? "SHA-256"
                 : g.brand
@@ -811,8 +839,8 @@ onMounted(async () => {
         <p>
           {{
             t(
-              "托管游戏在月港内下载并校验。其他游戏通过官方启动器更新，未查询到版本时请在官方启动器内检查。",
-              "Managed downloads are verified here. Check other titles in their official launchers.",
+              "独立安装为实验功能，使用官方资源，在单独目录校验完成后切换入口。选择官方启动器可继续管理原安装。",
+              "Direct installs are experimental and use separate directories. Official launchers still manage the original copy.",
             )
           }}
         </p>
@@ -834,10 +862,22 @@ onMounted(async () => {
             </p>
           </div>
           <div v-if="x.job" class="job">
-            <progress :value="x.job.done" :max="x.job.total" />
+            <progress
+              :value="
+                x.job.stage === 'manifest' && x.job.status === 'running'
+                  ? undefined
+                  : x.job.done
+              "
+              :max="x.job.total"
+            />
             <p>
-              {{ jobName(x.job.status) }} · {{ bytes(x.job.done) }} /
-              {{ bytes(x.job.total) }} {{ x.job.error }}
+              {{
+                x.job.status === "running" && x.job.stage === "manifest"
+                  ? t("读取官方清单", "Fetching manifest")
+                  : jobName(x.job.status)
+              }}
+              · {{ bytes(x.job.done) }} / {{ bytes(x.job.total) }}
+              {{ x.job.error }}
             </p>
           </div>
           <template
@@ -860,13 +900,25 @@ onMounted(async () => {
           >
             {{ x.update ? t("下载更新", "Download") : t("校验修复", "Repair") }}
           </button>
+          <button v-else-if="x.direct" class="direct" @click="direct(x)">
+            <Download />{{
+              !x.directRoot
+                ? t("独立安装", "Install directly")
+                : x.update
+                  ? t("独立更新", "Update")
+                  : t("校验与更新", "Verify / update")
+            }}
+          </button>
           <button
-            v-else-if="x.official"
+            v-if="x.official && !activeJob(x)"
             @click="start(x, true)"
             :disabled="!!launching"
           >
             {{ t("官方启动器", "Launcher") }}<ArrowUpRight /></button
-          ><button v-else-if="x.site" @click="call('site', { id: x.id })">
+          ><button
+            v-else-if="!x.official && x.site && !activeJob(x)"
+            @click="call('site', { id: x.id })"
+          >
             <Globe />{{ t("官网", "Website") }}</button
           ><button @click="edit(x)"><SlidersHorizontal /></button></div
       ></template>
@@ -911,7 +963,11 @@ onMounted(async () => {
             {{ t("补充自定义素材", "Set custom artwork") }}
           </button>
         </div>
-        <p>LunaPort　{{ data.version }}　 ·　GPL-3.0</p>
+        <p>
+          LunaPort　{{ t("启动器版本", "Launcher version") }} v{{
+            data.version
+          }}　 ·　GPL-3.0
+        </p>
       </template>
     </section>
     <div class="veil" v-if="picking" @mousedown.self="picking = false">

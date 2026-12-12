@@ -24,6 +24,14 @@ module.exports = async (w, app) => {
       await wait(150);
     }
     await wait(3000);
+    const expected = "v" + require("../package.json").version;
+    if (
+      (await js(
+        "document.querySelector('.app-version').textContent.trim()",
+      )) !== expected ||
+      !(await js("document.title.includes(" + JSON.stringify(expected) + ")"))
+    )
+      throw Error("Incorrect app version");
     log(await js("typeof window.luna"));
     log(await js("document.body.innerHTML.slice(0,300)"));
     log(

@@ -115,6 +115,7 @@ function library(state, locations) {
   });
 }
 module.exports = {
+  query,
   library,
   games,
   file,

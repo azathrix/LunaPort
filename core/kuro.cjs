@@ -39,4 +39,4 @@ async function installed(exe) {
   const matches = candidates.filter((x) => x.md5 === digest);
   if (matches.length === 1) return matches[0].version;
 }
-module.exports = { current, installed };
+module.exports = { current, installed, endpoint };
