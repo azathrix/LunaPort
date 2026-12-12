@@ -63,6 +63,8 @@ type Game = {
   gameId?: string;
   ready: boolean;
   official: boolean;
+  assist?: boolean;
+  canAssist?: boolean;
   local?: string;
   remote?: string;
   update?: boolean;
@@ -440,7 +442,11 @@ function drop(e: DragEvent) {
     draft.value = { exe: api.path(f), name: f.name.slice(0, -4) };
   else notify(t("请拖入 EXE 文件", "Drop an EXE file"));
 }
+function assisted(x: Game) {
+  return x.id === "nte" && x.canAssist && x.assist;
+}
 function status(x: Game) {
+  if (assisted(x)) return t("官方启动器托管", "Assisted launch");
   if (!x.ready && (x.direct || x.source)) return t("未安装", "Not installed");
 
   if (x.update) return t("可更新至 ", "Update to ") + x.remote;
@@ -483,7 +489,7 @@ async function downloadGame(x: Game) {
 }
 function label(x: Game) {
   if ((x.direct || x.source) && (!x.ready || x.update)) return installLabel(x);
-  if (x.ready) return t("开始游戏", "Play");
+  if (x.ready || assisted(x)) return t("开始游戏", "Play");
   return t("定位游戏", "Locate game");
 }
 async function start(x: Game, official: boolean) {
@@ -492,6 +498,25 @@ async function start(x: Game, official: boolean) {
   try {
     const result = await call("start", { id: x.id, official });
     if (result) {
+      if (result.assistStatus) {
+        const hints: Record<string, string> = {
+          running: t("异环已在运行", "NTE is already running"),
+          cancelled: t(
+            "已取消托管，请在官方启动器中继续",
+            "Cancelled. Continue in the official launcher.",
+          ),
+          timeout: t(
+            "未检测到游戏启动，请查看异环启动器",
+            "Game not detected. Check the NTE launcher.",
+          ),
+          manual: t(
+            "请在异环启动器中继续登录、更新或启动",
+            "Continue login, update or launch in the NTE launcher.",
+          ),
+        };
+        notify(hints[result.assistStatus] || hints.manual);
+        return;
+      }
       const row = data.value.rows.find((r) => r.id === x.id);
       if (row && typeof result === "object") Object.assign(row, result);
       notify(
@@ -509,7 +534,7 @@ async function run(x: Game) {
     return;
   }
   if ((x.direct || x.source) && (!x.ready || x.update)) return downloadGame(x);
-  if (x.ready) return start(x, false);
+  if (x.ready || assisted(x)) return start(x, false);
   return locate(x);
 }
 async function prefs() {
@@ -937,7 +962,7 @@ onMounted(async () => {
           </button></template
         >
         <template v-else
-          ><p v-if="g.ready">{{ status(g) }}</p>
+          ><p v-if="g.ready || assisted(g)">{{ status(g) }}</p>
           <button class="post" @click="edit(g)">
             {{ t("管理游戏", "Manage game") }}<ChevronRight /></button
         ></template>
@@ -1007,13 +1032,16 @@ onMounted(async () => {
         </button>
         <button v-else class="launch" :disabled="!!launching" @click="run(g)">
           <LoaderCircle v-if="launching === g.id" class="spin" /><FolderOpen
-            v-else-if="!g.ready && !g.direct && !g.source"
-          /><Download v-else-if="!g.ready || g.update" /><Play
+            v-else-if="!g.ready && !assisted(g) && !g.direct && !g.source"
+          /><Download v-else-if="(!g.ready && !assisted(g)) || g.update" /><Play
             v-else
             fill="currentColor"
           />{{ launching === g.id ? t("正在启动", "Launching") : label(g) }}
         </button>
         <small v-if="homeJob">{{ homeJob.detail }}</small>
+        <small v-else-if="assisted(g)">{{
+          t("托管启动 · 实验性", "Assisted launch · Beta")
+        }}</small>
         <small v-else :title="!g.ready ? data.gamesDir : undefined">{{
           !g.ready && !g.direct && !g.source
             ? t("暂未适配月港安装", "Local installation required")
@@ -1108,7 +1136,7 @@ onMounted(async () => {
             <div>
               <strong>{{ x.name }}</strong>
               <p v-if="activeJob(x)">{{ jobName(x.job!.status) }}</p>
-              <p v-else-if="!x.ready">
+              <p v-else-if="!x.ready && !assisted(x)">
                 {{
                   !x.direct && !x.source
                     ? t("待定位", "Locate game")
@@ -1218,7 +1246,7 @@ onMounted(async () => {
           >
             <Download />{{ installLabel(x) }}
           </button>
-          <button v-else-if="!x.ready" @click="locate(x)">
+          <button v-else-if="!x.ready && !assisted(x)" @click="locate(x)">
             <FolderOpen />{{ t("定位游戏", "Locate game") }}
           </button>
           <button
@@ -1531,6 +1559,27 @@ onMounted(async () => {
               <FolderOpen />
             </button></div
         ></label>
+        <template
+          v-if="
+            draft.id === 'nte' &&
+            (draft.canAssist || draft.assist || draft.launcher || draft.exe)
+          "
+        >
+          <label>
+            <span class="row">
+              <input type="checkbox" v-model="draft.assist" />
+              {{ t("托管启动（实验性）", "Assisted launch (beta)") }}
+            </span>
+          </label>
+          <p>
+            {{
+              t(
+                "月港会尝试点击官方「开始游戏」并收起启动器。可能短暂显示窗口或请求 Windows 授权。登录和更新请在官方窗口完成。",
+                "LunaPort tries to click Play and minimize the launcher. Its window or a Windows permission prompt may appear. Complete sign-in and updates there.",
+              )
+            }}
+          </p>
+        </template>
         <template v-if="!draft.id || draft.custom"
           ><p>
             {{

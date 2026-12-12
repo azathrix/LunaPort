@@ -29,6 +29,7 @@ const { url, install, manifest } = require("./core/update.cjs");
 const { managedRoot, validateRemoval, detach } = require("./core/manage.cjs");
 const { activity, record } = require("./core/library.cjs");
 const kuro = require("./core/kuro.cjs");
+const nte = require("./core/nte.cjs");
 const { Worker } = require("node:worker_threads");
 const { entrypoints } = require("./core/direct.cjs");
 const { normalize, network } = require("./core/network.cjs");
@@ -102,6 +103,11 @@ let state = {
   remote = {},
   media = new Map();
 const uninstalling = new Set();
+let assisting = false;
+const assistDir = app.isPackaged
+  ? process.resourcesPath
+  : path.join(__dirname, "work");
+const assistExe = path.join(assistDir, "LunaPortNteAssist.exe");
 const icons = new Map(),
   jobs = new Map(),
   polls = new Map();
@@ -189,6 +195,7 @@ function game(id) {
     ...binding,
     exe,
     launcher,
+    canAssist: !!nte.target({ id, exe, launcher, source: binding.source }),
     local,
     ...info,
     local: actual,
@@ -336,6 +343,7 @@ async function check(ids) {
 }
 function busy(id) {
   return (
+    (id === "nte" && assisting) ||
     uninstalling.has(id) ||
     !!jobs.get(id)?.controller ||
     ["queued", "running", "paused"].includes(jobs.get(id)?.view.status)
@@ -581,7 +589,7 @@ async function handle(action, a = {}) {
     if (action === "launcherDownload") {
       if (!candidate || candidate.version !== a.version)
         throw Error("Check again");
-      if (uninstalling.size || [...jobs.keys()].some(busy))
+      if (assisting || uninstalling.size || [...jobs.keys()].some(busy))
         throw Error("Games busy");
       installingLauncher = true;
     }
@@ -663,6 +671,20 @@ async function handle(action, a = {}) {
     }
     if (!b.name) throw Error("请填写游戏名称");
     for (const p of [b.exe, b.launcher]) if (p) assertExe(p);
+    if (id === "nte" && a.assist === true) {
+      if (
+        !nte.target({
+          id,
+          exe: b.exe || locations[id]?.exe,
+          launcher: b.launcher || locations[id]?.launcher,
+          source: text(a.source),
+        })
+      )
+        throw Error(
+          "托管启动需要完整的异环国服目录，请选择根目录的 NTELauncher.exe",
+        );
+      b.assist = true;
+    }
     if (
       b.bg &&
       (!/^[a-z]:\\.+\.(png|jpe?g|webp|webm|mp4)$/i.test(b.bg) || !file(b.bg))
@@ -829,16 +851,38 @@ async function handle(action, a = {}) {
       if (!g.ready && !g.official) throw Error("请先定位游戏");
       return shell.showItemInFolder(g.ready ? g.exe : g.launcher);
     case "start": {
+      if (id === "nte" && assisting) throw Error("异环正在启动");
       if (busy(id)) throw Error("请先完成或取消更新");
-      const p = a.official ? g.launcher : g.exe;
+      const assist = !a.official && id === "nte" && g.assist;
+      const p = a.official ? g.launcher : assist ? nte.target(g) : g.exe;
       assertExe(p);
-      if (!a.official && (id === "wuwa" || id === "wuwa-global")) {
+      if (assist) {
+        assisting = true;
+        try {
+          if (!app.isPackaged) {
+            fs.mkdirSync(assistDir, { recursive: true });
+            require("./build/updater.cjs").nteAssist(assistDir);
+          }
+          const result = await nte.start(g, assistExe, (exe) =>
+            shell.openPath(exe),
+          );
+          if (result !== "started") return { assistStatus: result };
+        } finally {
+          assisting = false;
+        }
+      } else if (!a.official && (id === "wuwa" || id === "wuwa-global")) {
         await kuro.launch(p);
       } else {
         const error = await shell.openPath(p);
         if (error) throw Error(error);
       }
-      if (a.official) return true;
+      if (
+        a.official ||
+        (id === "nte" &&
+          !assist &&
+          /^NTELauncher\.exe$/i.test(path.basename(p)))
+      )
+        return true;
       const usage = record(state, id, "launch");
       write();
       if (state.trayOnLaunch !== false) hideToTray();
@@ -951,7 +995,8 @@ else
     if (probe) {
       if (
         app.isPackaged &&
-        !file(path.join(process.resourcesPath, "LunaPortUpdater.exe"))
+        (!file(path.join(process.resourcesPath, "LunaPortUpdater.exe")) ||
+          !file(assistExe))
       )
         return app.exit(5);
       const timeout = setTimeout(() => app.exit(2), 30000);
