@@ -7,6 +7,7 @@ const { file, compare } = require("./catalog.cjs");
 const { relative } = require("./update.cjs");
 const sophon = require("./sophon.cjs");
 const { prepare, space, checkPart, publish } = require("./storage.cjs");
+const { network, workerResolve } = require("./network.cjs");
 const { resourceIndex } = require("./kuro.cjs");
 const entrypoints = {
   "genshin-global": "GenshinImpact.exe",
@@ -20,9 +21,9 @@ const entrypoints = {
   wuwa: "Wuthering Waves.exe",
   "wuwa-global": "Wuthering Waves.exe",
 };
-async function waves(signal, id = "wuwa") {
+async function waves(signal, id = "wuwa", request = fetch) {
   const get = async (address) => {
-    const r = await fetch(address, {
+    const r = await request(address, {
       redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
     });
@@ -107,7 +108,7 @@ async function matches(p, f, signal) {
   for await (const b of fs.createReadStream(p, { signal })) h.update(b);
   return h.digest("hex") === f.md5;
 }
-async function writeChunks(f, part, source, signal, tick) {
+async function writeChunks(f, part, source, signal, tick, request) {
   const dest = await fs.promises.open(part, fs.existsSync(part) ? "r+" : "w+");
   const read = async (handle, chunk) => {
     const buf = Buffer.alloc(chunk.size);
@@ -129,7 +130,15 @@ async function writeChunks(f, part, source, signal, tick) {
       }
       const bytes =
         (old && (await read(old, c))) ||
-        (await sophon.payload(f.cdn, c.name, c.packed, c.size, c.md5, signal));
+        (await sophon.payload(
+          f.cdn,
+          c.name,
+          c.packed,
+          c.size,
+          c.md5,
+          signal,
+          request,
+        ));
       if (
         (await dest.write(bytes, 0, bytes.length, c.offset)).bytesWritten !==
         c.size
@@ -143,10 +152,10 @@ async function writeChunks(f, part, source, signal, tick) {
     await old?.close();
   }
 }
-async function download(f, part, signal, tick) {
+async function download(f, part, signal, tick, request) {
   let n = fs.statSync(part, { throwIfNoEntry: false })?.size || 0;
   if (n >= f.size) n = 0;
-  const r = await fetch(f.url, {
+  const r = await request(f.url, {
     signal,
     redirect: "error",
     headers: {
@@ -190,6 +199,7 @@ async function stage(
   signal,
   tick,
   cache = path.join(root, ".parts"),
+  request = fetch,
 ) {
   const base = directory(root, plan, meta);
   prepare(cache);
@@ -207,8 +217,9 @@ async function stage(
         report(f.size);
       } else if (old && old !== dest && (await matches(old, f, signal)))
         await fs.promises.copyFile(old, part);
-      else if (f.chunks) await writeChunks(f, part, old, signal, report);
-      else await download(f, part, signal, report);
+      else if (f.chunks)
+        await writeChunks(f, part, old, signal, report, request);
+      else await download(f, part, signal, report, request);
       if (!(await matches(part, f, signal))) {
         fs.unlinkSync(part);
         throw Error("资源校验失败 " + f.path);
@@ -220,15 +231,15 @@ async function stage(
   }
   return path.join(base, meta.entry);
 }
-async function work({ game, root, cache }) {
+async function work({ game, root, cache }, request) {
   const controller = new AbortController();
   const { signal } = controller;
   parentPort.on("message", (msg) => {
     if (msg === "stop") controller.abort();
   });
   const plan = ["wuwa", "wuwa-global"].includes(game.id)
-    ? await waves(signal, game.id)
-    : await sophon.plan(game, signal);
+    ? await waves(signal, game.id, request)
+    : await sophon.plan(game, signal, request);
   const meta = inspect(game.id, plan, game.local);
   const dir = directory(root, plan, meta);
   meta.remaining = plan.files.reduce(
@@ -264,11 +275,19 @@ async function work({ game, root, cache }) {
       }
     },
     cache,
+    request,
   );
   parentPort.postMessage({ exe, version: meta.version });
 }
-if (parentPort && workerData?.direct)
-  work(workerData)
+if (parentPort && workerData?.direct) {
+  const connection = network(workerData.proxy || { mode: "direct" }, (url) =>
+    workerResolve(parentPort, url),
+  );
+  work(workerData, connection.request)
     .catch((e) => parentPort.postMessage({ error: e.message }))
-    .finally(() => parentPort.close());
+    .finally(async () => {
+      parentPort.close();
+      await connection.close();
+    });
+}
 module.exports = { entrypoints, inspect, stage, waves };

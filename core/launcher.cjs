@@ -9,7 +9,8 @@ async function download(release, directory, request, progress) {
   const target = path.join(directory, name);
   const tmp = target + "." + randomUUID() + ".part";
   const response = await request(url, { signal: AbortSignal.timeout(600000) });
-  if (!response.ok || !response.body || !response.url.startsWith("https://"))
+  if (!response.ok) throw Error("GitHub HTTP " + response.status);
+  if (!response.body || !response.url.startsWith("https://"))
     throw Error("Download failed");
   let bytes = 0,
     last = -1;

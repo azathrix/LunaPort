@@ -228,6 +228,43 @@ module.exports = async (w, app) => {
         "work/rc5-settings.png",
         (await w.webContents.capturePage()).resize({ width: 960 }).toPNG(),
       );
+      if (process.env.LUNAPORT_NET_TEST === "1") {
+        await click(".settings-button");
+        log(
+          await js(
+            "window.luna.call('launcherCheck').then(x=>'GitHub direct '+(x||'ok'),e=>String(e))",
+          ),
+        );
+        await js("window.luna.call('proxies',{launcher:{mode:'system'}})");
+        log(
+          await js(
+            "window.luna.call('launcherCheck').then(x=>'GitHub system '+(x||'ok'),e=>String(e))",
+          ),
+        );
+        await js("window.luna.call('proxies',{})");
+      }
+      await click(".network summary");
+      await js(
+        "const os=document.querySelector('[data-proxy=global]');os.value='custom';os.dispatchEvent(new Event('change'))",
+      );
+      await js(
+        "const address=document.querySelector('.network input');address.value='127.0.0.1:7890';address.dispatchEvent(new Event('input'))",
+      );
+      await click(".save-network");
+      await check(
+        "window.luna.call('load').then(x=>x.proxies.global.address==='http://127.0.0.1:7890' && x.proxies.cn.mode==='direct' && x.proxies.launcher.mode==='direct')",
+        "proxy scope failed",
+      );
+      await js(
+        "document.querySelector('.network').scrollIntoView({block:'center'})",
+      );
+      await wait(4900);
+      await paint();
+      fs.writeFileSync(
+        "work/network.png",
+        (await w.webContents.capturePage()).resize({ width: 960 }).toPNG(),
+      );
+      await js("window.luna.call('proxies',{})");
       await click("label.entry input[type=checkbox]");
       if (!(await js("window.luna.call('load').then(x=>x.reduced)")))
         throw Error("motion preference failed");

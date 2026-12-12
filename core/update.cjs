@@ -62,8 +62,8 @@ function validate(data, source) {
     total: list.reduce((n, f) => n + f.size, 0),
   };
 }
-async function manifest(source) {
-  const r = await fetch(url(source), {
+async function manifest(source, request = fetch) {
+  const r = await request(url(source), {
     redirect: "error",
     signal: AbortSignal.timeout(15000),
   });

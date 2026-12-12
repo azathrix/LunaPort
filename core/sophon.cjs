@@ -105,8 +105,8 @@ function address(cdn, name) {
     throw Error("不支持的分发方式");
   return u;
 }
-async function payload(cdn, name, packed, size, hash, signal) {
-  const r = await fetch(address(cdn, name), {
+async function payload(cdn, name, packed, size, hash, signal, request = fetch) {
+  const r = await request(address(cdn, name), {
     redirect: "error",
     signal: AbortSignal.any([signal, AbortSignal.timeout(120000)]),
   });
@@ -124,7 +124,7 @@ async function payload(cdn, name, packed, size, hash, signal) {
   if (raw.length !== size || md5(raw) !== hash) throw Error("资源校验失败");
   return raw;
 }
-async function section(m, signal) {
+async function section(m, signal, request = fetch) {
   const meta = m.manifest;
   const size = number(meta.uncompressed_size),
     packed = number(meta.compressed_size);
@@ -136,6 +136,7 @@ async function section(m, signal) {
     size,
     meta.checksum,
     signal,
+    request,
   );
   const files = parse(raw, m.chunk_download);
   if (
@@ -145,9 +146,9 @@ async function section(m, signal) {
     throw Error("资源清单容量不符");
   return files;
 }
-async function plan(game, signal) {
+async function plan(game, signal, request = fetch) {
   const global = game.region === "global";
-  const { game_branches } = await query("getGameBranches", global);
+  const { game_branches } = await query("getGameBranches", global, request);
   const branch = game_branches.find(
     (x) =>
       x.game.biz === game.biz &&
@@ -160,7 +161,7 @@ async function plan(game, signal) {
     branch: branch.branch,
     password: branch.password,
   });
-  const r = await fetch(
+  const r = await request(
     "https://" + host + "/downloader/sophon_chunk/api/getBuild?" + params,
     {
       redirect: "error",
@@ -177,7 +178,7 @@ async function plan(game, signal) {
   for (const key of categories) {
     const m = data.manifests.find((x) => x.matching_field === key);
     if (!m) throw Error("缺少资源分类 " + key);
-    files.push(...(await section(m, signal)));
+    files.push(...(await section(m, signal, request)));
   }
   return { version: data.tag, files };
 }

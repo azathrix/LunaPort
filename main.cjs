@@ -6,6 +6,7 @@ const {
   shell,
   protocol,
   net,
+  session,
 } = require("electron");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -27,6 +28,7 @@ const { activity, record } = require("./core/library.cjs");
 const kuro = require("./core/kuro.cjs");
 const { Worker } = require("node:worker_threads");
 const { entrypoints } = require("./core/direct.cjs");
+const { normalize, network } = require("./core/network.cjs");
 const { pathsFor } = require("./core/storage.cjs");
 const { latest } = require("./site/releases.mjs");
 const launcher = require("./core/launcher.cjs");
@@ -44,6 +46,27 @@ const defaults = {
   gamesDir: path.join(app.getPath("home"), "Games", "LunaPort"),
   cacheDir: path.join(app.getPath("temp"), "LunaPort", "Downloads"),
 };
+const proxies = () => normalize(state.proxies);
+const resolveProxy = (url) => session.defaultSession.resolveProxy(url);
+async function routed(scope, fn) {
+  const route = network(proxies()[scope], resolveProxy);
+  try {
+    return await fn(route.request);
+  } finally {
+    void route.close();
+  }
+}
+async function launcherRequest(config) {
+  const ses = session.fromPartition("lunaport-updates", { cache: false });
+  await ses.setProxy(
+    config.mode === "custom"
+      ? { mode: "fixed_servers", proxyRules: config.address }
+      : { mode: config.mode },
+  );
+  await ses.closeAllConnections();
+  return (url, options) =>
+    ses.fetch(url, { ...options, credentials: "omit", cache: "no-store" });
+}
 function storage() {
   return {
     gamesDir: state.gamesDir || defaults.gamesDir,
@@ -208,6 +231,7 @@ async function snapshot() {
       ? state.last
       : rows[0]?.id || "",
     ...storage(),
+    proxies: proxies(),
     version: app.getVersion(),
     launcherAuto: state.launcherAuto !== false,
     startupCheck: !smoke && !probe,
@@ -224,7 +248,7 @@ async function check(ids) {
     ...waves.map(({ id }) => {
       const row = game(id);
       return Promise.all([
-        kuro.current(id),
+        routed(row.region, (request) => kuro.current(id, request)),
         row.directRoot ? undefined : kuro.installed(row.exe),
       ])
         .then(([data, local]) => {
@@ -237,18 +261,20 @@ async function check(ids) {
         );
     }),
     members.some((x) => x.biz && x.region === "global") &&
-      branches(true)
+      routed("global", (request) => branches(true, request))
         .then((data) => Object.assign(remote, data))
         .catch((e) => errors.push("HoYoPlay 外服 " + e.message)),
     members.some((x) => x.biz && x.region === "cn") &&
-      branches()
+      routed("cn", (request) => branches(false, request))
         .then((data) => Object.assign(remote, data))
         .catch((e) => errors.push("HoYoPlay " + e.message)),
     ...Object.entries(state.items)
       .filter(([id, b]) => b.source && ids.includes(id))
       .map(async ([id, b]) => {
         try {
-          const m = await manifest(b.source);
+          const m = await routed(game(id).region, (request) =>
+            manifest(b.source, request),
+          );
           if (state.items[id] !== b) return;
           polls.set(id, m);
           remote[id] = { remote: m.version, total: m.total };
@@ -285,6 +311,7 @@ function runDirect(id, j) {
     const worker = new Worker(downloadWorker, {
       workerData: {
         direct: true,
+        proxy: proxies()[g.region],
         root: j.root,
         cache: j.cache,
         game: {
@@ -306,6 +333,16 @@ function runDirect(id, j) {
     });
     worker.on("message", async (msg) => {
       try {
+        if (msg.resolve && msg.port) {
+          try {
+            msg.port.postMessage(await resolveProxy(msg.resolve));
+          } catch {
+            msg.port.postMessage(null);
+          } finally {
+            msg.port.close();
+          }
+          return;
+        }
         if (signal.aborted) return;
         if (msg.error) throw Error(msg.error);
         if (msg.meta) {
@@ -369,20 +406,22 @@ async function pump() {
           continue;
         }
         const b = state.items[id];
-        const exe = await install(
-          j.root,
-          j.m,
-          file(b.exe) ? b.local : undefined,
-          j.controller.signal,
-          (n) => {
-            j.view.done = n;
-            if (Date.now() - last > 200) {
-              last = Date.now();
-              j.emit();
-            }
-          },
-          fetch,
-          j.cache,
+        const exe = await routed(game(id).region, (request) =>
+          install(
+            j.root,
+            j.m,
+            file(b.exe) ? b.local : undefined,
+            j.controller.signal,
+            (n) => {
+              j.view.done = n;
+              if (Date.now() - last > 200) {
+                last = Date.now();
+                j.emit();
+              }
+            },
+            request,
+            j.cache,
+          ),
         );
         j.controller.signal.throwIfAborted();
         state.items[id] = {
@@ -448,6 +487,12 @@ function assertExe(p) {
     throw Error("请选择有效的本地 EXE");
 }
 async function handle(action, a = {}) {
+  if (action === "proxies") {
+    const value = normalize(a);
+    state.proxies = value;
+    write();
+    return value;
+  }
   if (action === "project") {
     if (a === "github")
       return shell.openExternal("https://github.com/azathrix/LunaPort");
@@ -486,7 +531,7 @@ async function handle(action, a = {}) {
     if (updating) throw Error("Update in progress");
     updating = true;
     try {
-      const request = (url, options) => net.fetch(url, options);
+      const request = await launcherRequest(proxies().launcher);
       if (action === "launcherCheck") {
         candidate = null;
         candidate = await latest(request, app.getVersion());
@@ -718,7 +763,9 @@ async function handle(action, a = {}) {
       write();
       return;
     case "news":
-      return g.gameId ? news(g.gameId) : [];
+      return g.gameId
+        ? routed(g.region, (request) => news(g.gameId, request))
+        : [];
     case "site":
       return shell.openExternal(url(g.site));
     case "post": {

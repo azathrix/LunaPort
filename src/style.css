@@ -138,6 +138,37 @@ footer > small {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.network {
+  border-bottom: 1px solid #ffffff19;
+  padding: 14px 10px;
+}
+.network summary {
+  cursor: pointer;
+  color: var(--accent);
+  padding: 5px 0;
+}
+.network summary span {
+  color: #c2c9db;
+  margin-left: 16px;
+  font-size: 13px;
+}
+.network .route {
+  margin: 12px 0;
+}
+.network .route span {
+  width: 170px;
+}
+.network select {
+  width: 134px;
+}
+.network .route input {
+  flex: 1;
+  min-width: 0;
+  max-width: 340px;
+}
+.network .save-network {
+  margin: 10px 0 2px auto;
+}
 .storage p {
   overflow-wrap: anywhere;
   user-select: text;

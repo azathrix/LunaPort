@@ -69,7 +69,13 @@ type Game = {
   pre?: string;
   job?: Job;
 };
+type ProxyKey = "launcher" | "cn" | "global" | "local";
+type ProxySettings = Record<
+  ProxyKey,
+  { mode: "direct" | "system" | "custom"; address: string }
+>;
 type State = {
+  proxies?: ProxySettings;
   gamesDir: string;
   cacheDir: string;
   rows: Game[];
@@ -535,6 +541,71 @@ watch(
   },
 );
 watch([tab, wallpaper, () => data.value.reduced], syncVideo, { flush: "post" });
+const networkDraft = ref<ProxySettings>();
+const proxyScopes = computed(
+  () =>
+    [
+      { key: "launcher", name: t("月港更新 · GitHub", "LunaPort · GitHub") },
+      { key: "cn", name: t("国服游戏", "CN games") },
+      { key: "global", name: t("外服游戏", "Global games") },
+      { key: "local", name: t("自定义游戏", "Custom games") },
+    ] as const,
+);
+const savingNetwork = ref(false);
+async function saveNetwork() {
+  if (savingNetwork.value) return;
+  savingNetwork.value = true;
+  try {
+    const result = await call("proxies", networkDraft.value);
+    if (!result) return;
+    data.value.proxies = result;
+    networkDraft.value = JSON.parse(JSON.stringify(result));
+    notify(
+      t(
+        "网络设置已保存，新请求和重试将使用新设置",
+        "Saved for new requests and retries",
+      ),
+    );
+    updateStatus.value = "";
+  } finally {
+    savingNetwork.value = false;
+  }
+}
+function launcherError(error: unknown) {
+  const detail = String(error).split("Error: ").pop() || "";
+  const limit = detail.match(/GitHub rate limit(?: (\d+))?/);
+  if (limit) {
+    const reset = Number(limit[1]);
+    return (
+      t(
+        "GitHub 请求已限流，请稍后重试或更换网络",
+        "GitHub rate limit. Retry later or change network.",
+      ) +
+      (reset > 0
+        ? " · " +
+          t("预计恢复 ", "Reset ") +
+          new Date(reset * 1000).toLocaleTimeString()
+        : "")
+    );
+  }
+  if (/timeout|timed out|TIMED_OUT/i.test(detail))
+    return t(
+      "连接超时，请检查网络与代理",
+      "Connection timed out. Check proxy settings.",
+    );
+  if (/Invalid GitHub asset|SHA-256|Size mismatch/.test(detail))
+    return t(
+      "版本文件或校验值异常，已停止更新",
+      "Invalid asset or checksum. Update stopped.",
+    );
+  const reason = detail.match(
+    /GitHub HTTP \d+|ERR_[A-Z_]+|ENOSPC|EACCES|EPERM/,
+  )?.[0];
+  return (
+    t("请检查网络和月港更新代理", "Check your network and launcher proxy") +
+    (reason ? " · " + reason : "")
+  );
+}
 const newer = ref(""),
   updateStatus = ref(""),
   updateBusy = ref(false);
@@ -566,10 +637,9 @@ async function launcherUpdate(download = false) {
         ? t("发现新版本", "Update available")
         : t("暂无新版本", "No updates available");
     }
-  } catch {
-    updateStatus.value = download
-      ? t("下载或校验失败，请重试", "Download or verification failed")
-      : t("无法检查版本，请稍后重试", "Check failed. Retry later.");
+  } catch (error) {
+    if (!download) newer.value = "";
+    updateStatus.value = launcherError(error);
   } finally {
     updateBusy.value = false;
   }
@@ -588,6 +658,7 @@ onMounted(async () => {
   });
   await refresh();
   selected.value = data.value.last;
+  networkDraft.value = JSON.parse(JSON.stringify(data.value.proxies));
   loaded.value = true;
   document.title = "LunaPort v" + data.value.version;
   api.ready(catalogCount);
@@ -1114,6 +1185,52 @@ onMounted(async () => {
             </button>
           </div>
         </div>
+        <details class="network" v-if="networkDraft">
+          <summary>
+            {{ t("网络代理", "Proxy settings")
+            }}<span>{{
+              t(
+                "月港更新、国服、外服与自定义游戏",
+                "Launcher and game downloads",
+              )
+            }}</span>
+          </summary>
+          <div class="row route" v-for="scope in proxyScopes" :key="scope.key">
+            <span>{{ scope.name }}</span>
+            <select
+              v-model="networkDraft[scope.key].mode"
+              :aria-label="scope.name"
+              :data-proxy="scope.key"
+            >
+              <option value="direct">{{ t("直连", "Direct") }}</option>
+              <option value="system">{{ t("跟随系统", "System") }}</option>
+              <option value="custom">{{ t("自定义", "Custom") }}</option>
+            </select>
+            <input
+              v-if="networkDraft[scope.key].mode === 'custom'"
+              :aria-label="scope.name + ' ' + t('代理地址', 'proxy URL')"
+              maxlength="300"
+              v-model.trim="networkDraft[scope.key].address"
+              placeholder="http://127.0.0.1:7890"
+              spellcheck="false"
+            />
+          </div>
+          <p>
+            {{
+              t(
+                "支持 HTTP、HTTPS 和 SOCKS5，无需填写账号密码。仅影响版本检查和下载，不修改游戏内网络。",
+                "HTTP, HTTPS or SOCKS5 without authentication. Applies to checks and downloads only.",
+              )
+            }}
+          </p>
+          <button
+            class="primary save-network"
+            :disabled="savingNetwork"
+            @click="saveNetwork"
+          >
+            {{ t("保存网络设置", "Save network settings") }}
+          </button>
+        </details>
         <label class="entry row"
           >{{ t("启动时检查游戏更新", "Check for updates on startup")
           }}<input type="checkbox" v-model="data.auto" @change="prefs"

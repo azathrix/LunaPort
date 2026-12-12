@@ -50,28 +50,28 @@ function version(exe) {
   if (!/^channel=1\s*$/m.test(ini)) return;
   return ini.match(/^game_version=(\d+(?:\.\d+)+)\s*$/m)?.[1];
 }
-async function query(endpoint, global = false) {
+async function query(endpoint, global = false, request = fetch) {
   const api = global
     ? "https://sg-hyp-api.hoyoverse.com/hyp/hyp-connect/api/"
     : "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/";
-  const r = await fetch(
+  const r = await request(
     api +
       endpoint +
       (endpoint.includes("?") ? "&" : "?") +
       (global
         ? "launcher_id=VYTpXlbWo8&language=zh-tw"
         : "launcher_id=jGHBHlcOq1&language=zh-cn"),
-    { signal: AbortSignal.timeout(12000) },
+    { signal: AbortSignal.timeout(12000), redirect: "error" },
   );
   if (!r.ok) throw Error("HTTP " + r.status);
   const data = await r.json();
   if (data.retcode !== 0) throw Error("米哈游接口不可用");
   return data.data;
 }
-async function branches(global = false) {
+async function branches(global = false, request = fetch) {
   const [{ game_branches }, info] = await Promise.all([
-    query("getGameBranches", global),
-    query("getAllGameBasicInfo", global).catch(() => null),
+    query("getGameBranches", global, request),
+    query("getAllGameBasicInfo", global, request).catch(() => null),
   ]);
   const art = Object.fromEntries(
     (info?.game_info_list || []).map((b) => [
@@ -101,9 +101,13 @@ async function branches(global = false) {
       ]),
   );
 }
-async function news(id) {
+async function news(id, request = fetch) {
   if (!/^[a-zA-Z0-9]+$/.test(id)) throw Error("无效游戏编号");
-  const { content } = await query("getGameContent?game_id=" + id);
+  const { content } = await query(
+    "getGameContent?game_id=" + id,
+    false,
+    request,
+  );
   return content.posts
     .slice(0, 8)
     .map(({ title, date, link }) => ({ title, date, link }));

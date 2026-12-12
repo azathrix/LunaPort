@@ -1,7 +1,7 @@
 {
   "name": "lunaport",
   "productName": "LunaPort",
-  "version": "1.0.0-rc.5",
+  "version": "1.0.0-rc.6",
   "main": "main.cjs",
   "license": "GPL-3.0",
   "description": "LunaPort 月港游戏启动器",
@@ -22,6 +22,7 @@
       "games.json"
     ],
     "asarUnpack": [
+      "node_modules/undici/**/*",
       "core/**/*",
       "games.json"
     ],
@@ -46,5 +47,8 @@
     "vite": "^8.4.2",
     "vue": "^3.5.47",
     "vue-tsc": "^3.4.1"
+  },
+  "dependencies": {
+    "undici": "7.30.5"
   }
 }

@@ -8,8 +8,9 @@ const globalEndpoint =
   "https://prod-alicdn-gamestarter.kurogame.com/launcher/game/50004_P7xcUZnEr1AXIGON25E6KjpOgTlVrg6e/G153/official/index.json";
 const resourceIndex = (id) =>
   id === "wuwa-global" ? globalEndpoint : endpoint;
-async function current(id) {
-  const r = await fetch(resourceIndex(id), {
+async function current(id, request = fetch) {
+  const r = await request(resourceIndex(id), {
+    redirect: "error",
     signal: AbortSignal.timeout(12000),
   });
   if (!r.ok) throw Error("HTTP " + r.status);

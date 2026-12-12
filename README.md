@@ -7,13 +7,13 @@
 
 Windows x64 上的开源游戏启动器。集中管理游戏、查询版本、查看公告，支持通过 HTTPS 清单分发和更新自定义游戏。
 
-**1.0.0-rc.5 · 候选版**　[官网](https://azathrix.github.io/LunaPort/) · [下载](https://github.com/azathrix/LunaPort/releases) · [GPLv3](LICENSE) · Electron / Vue 3 / TypeScript
+**1.0.0-rc.6 · 候选版**　[官网](https://azathrix.github.io/LunaPort/) · [下载](https://github.com/azathrix/LunaPort/releases) · [GPLv3](LICENSE) · Electron / Vue 3 / TypeScript
 
 ![月港原创默认背景](public/harbor.png)
 
 ## 从这里开始
 
-1. 打开 `LunaPort-1.0.0-rc.5-x64.exe`。启动器会检查各盘符根目录以及 Game、Games、游戏、Program Files 等常用目录中的已知相对路径。不会递归扫描整个磁盘。
+1. 打开 `LunaPort-1.0.0-rc.6-x64.exe`。启动器会检查各盘符根目录以及 Game、Games、游戏、Program Files 等常用目录中的已知相对路径。不会递归扫描整个磁盘。
 2. 游戏库、左侧栏和更新中心只显示扫描到或主动添加的游戏。只安装共享启动器不会收录旗下所有游戏。点击「＋」搜索游戏名称或厂商，即使尚未安装也可添加，在主页点击「安装」或「定位游戏」。游戏设置中的「移出游戏库」保留游戏文件，重新扫描不会自动加回，可在目录中重新添加。
 3. 在游戏库选择游戏。扫描不到时点击「定位游戏」选择对应区服的 EXE。点击右下角滑杆图标可修改程序或启动器路径。需要官方登录、特殊启动参数或运行环境的游戏请走官方启动器。
 4. 在更新中心点击「检查更新」。点击「全部更新」只处理已安装且有更新的受支持游戏。月港不会自动打开官方启动器，需要时可手动点击对应入口。
@@ -60,6 +60,14 @@ Windows x64 上的开源游戏启动器。集中管理游戏、查询版本、�
 
 标题栏的 GitHub 和地球图标分别打开仓库和月港官网。GitHub 图标来自 [Octicons](https://github.com/primer/octicons/blob/main/icons/mark-github-16.svg)，见 [MIT 许可](public/octicons-LICENSE.txt)。
 
+## 网络代理
+
+打开设置，展开「网络代理」，按需设置月港更新（GitHub）、国服游戏、外服游戏、自定义游戏，并点击「保存网络设置」。每类默认直连，也可跟随系统或使用独立的代理地址。游戏代理作用于月港发起的版本检查、清单和资源下载。已在下载的任务可暂停再继续以应用新设置。不会修改 Windows、游戏进程或厂商启动器的网络设置。
+
+- 自定义地址支持 HTTP、HTTPS 和 SOCKS5，例如 `http://127.0.0.1:7890` 或 `socks5://127.0.0.1:1080`。端口须与实际代理服务一致，不支持填写账号和密码。
+- 使用系统代理时，游戏任务按目标站点采用系统返回的首选路由。连接失败时可调整设置再试。桌面壁纸、图标和浏览器链接沿用系统网络。
+- 如果 GitHub 提示请求限流，可以等待界面显示的重置时间，或切换月港更新的网络模式。该选项同时控制 GitHub 版本检查和新版 EXE 下载。
+
 ## 月港自身更新
 
 从 1.0.0-rc.3 开始，启动时默认检查 GitHub 最近 100 条公开发行记录，可在设置中关闭或手动检查。正式版仅接收正式版，候选版也会检查更新的 RC。官网优先推荐正式版。
@@ -71,11 +79,11 @@ Windows x64 上的开源游戏启动器。集中管理游戏、查询版本、�
 在最新的 main 分支上执行以下命令。示例为下一次预览版，正式版改用 1.0.0。标签需与 package.json 一致。
 
 ```sh
-npm version 1.0.0-rc.6 --no-git-tag-version
+npm version 1.0.0-rc.7 --no-git-tag-version
 git add package.json package-lock.json
-git commit -m "更新月港版本至 1.0.0-rc.6"
-git tag v1.0.0-rc.6
-git push --atomic origin main v1.0.0-rc.6
+git commit -m "更新月港版本至 1.0.0-rc.7"
+git tag v1.0.0-rc.7
+git push --atomic origin main v1.0.0-rc.7
 ```
 
 GitHub Actions 在 Windows 上测试、构建、自检并发布 EXE 和 SHA256SUMS.txt。带 -rc.N 的标签自动标记为预览版。官网和客户端会从同一仓库读取发行记录，无需修改下载链接。
