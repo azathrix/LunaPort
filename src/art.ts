@@ -1,9 +1,15 @@
 type Candidate = {
+  onlineIcon?: string;
   icon?: string;
   picture?: string;
   bg?: string;
   art?: string;
-  visual?: { icon: string; art: string };
+  visual?: {
+    icon: string;
+    art: string;
+    backupIcon?: string;
+    backupArt?: string;
+  };
 };
 type Kind = "icon" | "background" | "video";
 const checks = new Map<string, Promise<boolean>>();
@@ -61,11 +67,20 @@ async function first(options: (string | undefined)[], kind: Kind) {
 export async function resolveArt(x: Candidate, online: boolean) {
   const video = !!x.picture && /\.(mp4|webm)$/i.test(x.bg || "");
   const [icon, picture] = await Promise.all([
-    first([x.icon, online ? x.visual?.icon : undefined], "icon"),
+    // Windows also returns a valid, square image for EXEs without an icon.
+    first(
+      online && x.visual
+        ? [x.onlineIcon, x.visual.icon, x.visual.backupIcon]
+        : [x.icon],
+      "icon",
+    ),
     video
       ? first([x.picture], "video")
       : first(
-          [x.picture, ...(online ? [x.art, x.visual?.art] : [])],
+          [
+            x.picture,
+            ...(online ? [x.art, x.visual?.art, x.visual?.backupArt] : []),
+          ],
           "background",
         ),
   ]);

@@ -26,9 +26,9 @@ try {
       "v" +
       release.version +
       (release.rc ? " 预览版" : " 正式版") +
-      "　·　x64 便携版　·　" +
+      " · x64 便携版 · " +
       (release.size / 1048576).toFixed(1) +
-      " MiB";
+      " MiB";
   } else status.textContent = "请到 GitHub 查看历史版本";
 } catch {
   download.querySelector("span").textContent = "前往 GitHub 下载";

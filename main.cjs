@@ -22,9 +22,9 @@ const {
   scan,
   version,
   branches,
-  news,
   compare,
 } = require("./core/catalog.cjs");
+const { feed, postAllowed } = require("./core/feed.cjs");
 const { url, install, manifest } = require("./core/update.cjs");
 const { managedRoot, validateRemoval, detach } = require("./core/manage.cjs");
 const { activity, record } = require("./core/library.cjs");
@@ -221,7 +221,7 @@ async function snapshot() {
         : g.official && g.id === "nte"
           ? g.launcher
           : null;
-      if (p && !icons.has(p)) {
+      if (p && (!state.art || !g.visual) && !icons.has(p)) {
         try {
           icons.set(
             p,
@@ -840,15 +840,14 @@ async function handle(action, a = {}) {
       state.last = id;
       write();
       return;
-    case "news":
-      return g.gameId
-        ? routed(g.region, (request) => news(g.gameId, request))
-        : [];
+    case "feed":
+      if (!state.art || g.custom) return;
+      return routed(g.region, (request) => feed(g, state.lang, request));
     case "site":
       return shell.openExternal(url(g.site));
     case "post": {
       const p = new URL(url(a.link));
-      if (!/(^|\.)(mihoyo\.com|miyoushe\.com)$/.test(p.hostname))
+      if (!postAllowed(g, p.href))
         throw Error("不支持的公告地址");
       return shell.openExternal(p.href);
     }

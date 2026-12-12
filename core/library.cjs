@@ -1,3 +1,4 @@
+const globalVisuals = require("./global-visuals.json");
 // 旧版 ID 保留给国服。外服是独立安装记录，不继承国服目录、官网或更新源。
 const globalSites = {
   genshin: "https://genshin.hoyoverse.com/",
@@ -26,7 +27,7 @@ function editions(catalog) {
       en,
       brand,
       color,
-      visual,
+      visual: { art: visual?.art, ...globalVisuals[id] },
     };
     if (["genshin", "rail", "zzz", "hi3"].includes(id))
       global.biz = g.biz.replace(/_cn$/, "_global");

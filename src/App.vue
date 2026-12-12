@@ -60,7 +60,7 @@ type Game = {
   iconPath?: string;
   visual?: { icon: string; art: string };
   video?: boolean;
-  gameId?: string;
+  biz?: string;
   ready: boolean;
   official: boolean;
   assist?: boolean;
@@ -255,7 +255,21 @@ watch(
 );
 const art = computed(() => (g.value ? g.value.picture : "./harbor.png"));
 const t = (zh: string, en: string) => (data.value.lang === "en" ? en : zh);
-const news = ref<{ title: string; date: string; link: string }[]>([]);
+type Feed = {
+  posts: { title: string; date: string; link: string }[];
+  onlineIcon?: string;
+  art?: string;
+};
+const feeds = new Map<string, Feed>();
+const news = ref<Feed["posts"]>([]);
+let feedTimer: number;
+const feedKey = (id: string, lang: string) => id + ":" + lang;
+function withFeed(x: Game, lang: string) {
+  const feed = feeds.get(feedKey(x.id, lang));
+  return feed
+    ? { ...x, onlineIcon: feed.onlineIcon, art: x.art || feed.art }
+    : x;
+}
 const visible = computed(() =>
   sorted.value.filter(
     (x) =>
@@ -305,17 +319,10 @@ async function refresh(action = "load", arg?: any) {
     // 未添加的游戏在后台核验素材，避免某张远程图片阻塞整个窗口。
     const waiting: Game[] = result.available;
     catalogLoading.value = true;
-    const catalog = Promise.all(
-      waiting.map(async (x) => {
-        const pair = await resolveArt(x, result.art);
-        if (pair) Object.assign(x, pair);
-        return !!pair;
-      }),
-    );
     const complete = new Set<Game>();
     await Promise.all(
       all.map(async (x) => {
-        const pair = await resolveArt(x, result.art);
+        const pair = await resolveArt(withFeed(x, result.lang), result.art);
         if (pair) {
           Object.assign(x, pair);
           complete.add(x);
@@ -339,16 +346,31 @@ async function refresh(action = "load", arg?: any) {
     )
       server.value = "all";
     if (result.rows.length <= 5) expanded.value = false;
-    void catalog.then((valid) => {
+    // 先展示已通过校验的区服，避免外服 CDN 超时阻塞国服列表。
+    const catalog = ["cn", "global"].map(async (region) => {
+      const rows = waiting.filter((x) => x.region === region);
+      const valid = await Promise.all(
+        rows.map(async (x) => {
+          const pair = await resolveArt(withFeed(x, result.lang), result.art);
+          if (pair) Object.assign(x, pair);
+          return !!pair;
+        }),
+      );
       if (current !== generation) return;
-      data.value.available = waiting.filter((_, i) => valid[i]);
-      catalogLoading.value = false;
+      data.value.available = [
+        ...data.value.available.filter((x) => x.region !== region),
+        ...rows.filter((_, i) => valid[i]),
+      ];
+    });
+    void Promise.all(catalog).then(() => {
+      if (current === generation) catalogLoading.value = false;
     });
   }
   return result;
 }
 async function check(silent = false) {
   if (checking.value) return;
+  if (!silent) void refreshFeed();
   checking.value = true;
   const r = await refresh("check", { ids: data.value.rows.map((x) => x.id) });
   checking.value = false;
@@ -593,16 +615,44 @@ const homeJob = computed(() => {
           : t("查看更新中心", "View updates"),
   };
 });
-watch(
-  () => [g.value?.id, g.value?.gameId].join(":"),
-  async () => {
-    const x = g.value;
+// 公告和封面独立于版本检查。切换游戏后迟到的请求不能覆盖当前页面。
+let feedGeneration = 0;
+async function refreshFeed() {
+  const current = ++feedGeneration;
+  const x = g.value;
+  const { lang, art: online } = data.value;
+  if (!x || !online || !(x.biz || x.id === "wuwa" || x.id === "wuwa-global")) {
     news.value = [];
-    if (x?.gameId) {
-      const n = await call("news", { id: x.id });
-      if (n && x.id === g.value?.id) news.value = n;
-    }
-  },
+    return;
+  }
+  const key = feedKey(x.id, lang);
+  news.value = feeds.get(key)?.posts || [];
+  try {
+    const feed: Feed | undefined = await api.call("feed", { id: x.id });
+    if (!feed || current !== feedGeneration) return;
+    feeds.set(key, feed);
+    news.value = feed.posts;
+    const row = g.value;
+    if (!row || row.id !== x.id) return;
+    const pair = await resolveArt(
+      {
+        ...withFeed(row, lang),
+        picture: row.picture?.startsWith("media:") ? row.picture : undefined,
+      },
+      true,
+    );
+    if (pair && current === feedGeneration && row === g.value)
+      Object.assign(row, pair);
+  } catch (error) {
+    console.warn("官网内容暂不可用", x.id, String(error));
+  }
+}
+function refreshVisibleFeed() {
+  if (!document.hidden) void refreshFeed();
+}
+watch(
+  () => [g.value?.id, data.value.art, data.value.lang].join(":"),
+  refreshFeed,
 );
 watch([tab, wallpaper, () => data.value.reduced], syncVideo, { flush: "post" });
 const networkDraft = ref<ProxySettings>();
@@ -749,12 +799,17 @@ async function launcherUpdate(download = false) {
   }
 }
 onUnmounted(() => {
+  ++feedGeneration;
+  clearInterval(feedTimer);
+  document.removeEventListener("visibilitychange", refreshVisibleFeed);
   offLauncher?.();
   offProgress?.();
   clearTimeout(timer);
   document.removeEventListener("visibilitychange", syncVideo);
 });
 onMounted(async () => {
+  document.addEventListener("visibilitychange", refreshVisibleFeed);
+  feedTimer = window.setInterval(refreshVisibleFeed, 15 * 60 * 1000);
   document.addEventListener("visibilitychange", syncVideo);
   offProgress = api.progress((j: Job) => {
     const x = data.value.rows.find((x) => x.id === j.id);
@@ -1409,7 +1464,7 @@ onMounted(async () => {
           }}<input type="checkbox" v-model="data.managed" @change="prefs"
         /></label>
         <label class="entry row"
-          >{{ t("加载在线游戏图标和背景", "Use online game artwork")
+          >{{ t("加载在线游戏图标、背景和公告", "Use online artwork and news")
           }}<input type="checkbox" v-model="data.art" @change="prefs"
         /></label>
         <p>

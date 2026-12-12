@@ -11,7 +11,7 @@
 </p>
 
 ![月港主页显示游戏更新进度](site/update.jpg)
-<p align="center"><sub>v1.0.0-rc.9 预览版 · 客户端截图使用演示数据</sub></p>
+<p align="center"><sub><a href=".github/releases/v1.0.0-rc.10.md">v1.0.0-rc.10 预览版更新说明</a> · 客户端截图使用演示数据</sub></p>
 
 > **从 RC8 或更早的版本升级**　请先在 [发布页](https://github.com/azathrix/LunaPort/releases) 下载新版 EXE，退出旧版再打开。游戏库和配置会保留。旧版可能在下载时错误提示检查代理。
 
@@ -53,7 +53,7 @@
 
 月港检测到同一目录的游戏进程持续运行后才记录托管启动并按设置收进托盘。终末地还会等待游戏主窗口稳定出现，再检查一次鹰角窗口是否需要收起。
 
-**开发版验证进度**　蓝色星原国服直启和终末地国服托管已实测进入游戏。鹰角窗口再次收起仅通过模拟测试。无限暖暖、燕云十六声和卡拉彼丘已验证模拟目录和启动入口，尚未实机验证。外服需手动绑定，不使用国服参数。
+**RC10 验证进度**　蓝色星原国服直启和终末地国服托管已实测进入游戏。鹰角窗口再次收起仅通过模拟测试。无限暖暖、燕云十六声和卡拉彼丘已验证模拟目录和启动入口，尚未实机验证。外服需手动绑定，不使用国服参数。
 
 <details>
 <summary><strong>常玩排序、区服切换和扫描规则</strong></summary>
@@ -90,7 +90,9 @@
 
 游戏图标和背景都能加载时，条目才会显示。缺图时会保留绑定，可补齐素材后重新扫描。自定义游戏支持静态图片、MP4 和 WebM 背景。切换页面、收进托盘或开启「减少动效」时暂停视频。
 
-内置条目的 `visual` 字段记录商店编号、图标和主视觉地址。优先使用本地游戏图标、用户背景或已适配的本机缓存。在线素材来自厂商和 TapTap 游戏详情页，第三方原图不随软件分发。新增适配请核对内容和授权范围，使用真实游戏图标。
+内置条目的 `visual` 字段记录图标和主视觉地址，外服在 [global-visuals.json](core/global-visuals.json) 中单独配置图标。开启在线素材后，内置游戏优先使用对应区服的官方或商店图标，保留用户自选背景。素材来自厂商、TapTap 和 App Store，第三方原图不随软件分发。
+
+鸣潮和米哈游系列会在切换游戏、从托盘恢复或窗口可见满 15 分钟时读取当前游戏的官方背景和公告。国服、外服分开请求，无需开启启动时检查更新。在设置中关闭「加载在线游戏图标、背景和公告」可以停用。
 
 </details>
 
@@ -164,14 +166,14 @@ npm run pack
 在最新的 main 分支上执行以下命令。示例为下一次预览版，正式版改用 1.0.0。标签需与 package.json 一致。
 
 ```sh
-npm version 1.0.0-rc.10 --no-git-tag-version
+npm version 1.0.0-rc.11 --no-git-tag-version
 git add package.json package-lock.json
-git commit -m "更新月港版本至 1.0.0-rc.10"
-git tag v1.0.0-rc.10
-git push --atomic origin main v1.0.0-rc.10
+git commit -m "更新月港版本至 1.0.0-rc.11"
+git tag v1.0.0-rc.11
+git push --atomic origin main v1.0.0-rc.11
 ```
 
-GitHub Actions 在 Windows 上测试、构建、自检并发布 EXE 和 SHA256SUMS.txt。带 -rc.N 的标签自动标记为预览版。官网和客户端会从同一仓库读取发行记录，无需修改下载链接。
+GitHub Actions 在 Windows 上测试、构建、自检并发布 EXE 和 SHA256SUMS.txt。带 -rc.N 的标签自动标记为预览版。可随版本提交 `.github/releases/<标签>.md` 作为更新说明，缺省时由 GitHub 自动生成。官网和客户端会从同一仓库读取发行记录，无需修改下载链接。
 
 如果标签已存在但发布失败，可在 Actions → Publish LunaPort → Run workflow 输入原标签重试。也可将已有版本标签写入 .github/release-retry.txt 并推送到 main。重试始终检出标签对应的源码，不覆盖已发布的版本。
 

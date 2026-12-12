@@ -1,0 +1,54 @@
+{
+  "genshin": {
+    "icon": "https://fastcdn.hoyoverse.com/static-resource-v2/2024/05/30/2e81b12276a2260c10133124e6ead00e_127960437642481968.png",
+    "art": "https://launcher-webstatic.hoyoverse.com/launcher-public/2026/11/23/87b22b2e37d318849edf24c41055ebbb_870264924076993442.webp",
+    "backupIcon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/15/9e/b1/159eb1a7-fc58-2b43-b330-c5e619a77e2d/AppIcon-0-0-1x_U007epad-0-1-85-220.png/512x512bb.jpg",
+    "backupArt": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/9c/57/09/9c57096c-000f-08e7-1f0c-c733b17e7453/EN-1.jpg/1280x960bb.jpg"
+  },
+  "rail": {
+    "icon": "https://launcher-webstatic.hoyoverse.com/launcher-public/2026/05/14/4cc51f558225dba65cc875ecd642cfe2_5007542768832140712.png",
+    "art": "https://fastcdn.hoyoverse.com/static-resource-v2/2026/11/06/710a2f8876cd135cb631c8ea52b1341a_6140674871532348054.webp",
+    "backupIcon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/b9/19/0a/b9190ac1-9dfc-6d88-5ac4-96dd4e6d6ff4/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg",
+    "backupArt": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/51/30/9b/51309b22-0b19-085a-edec-f396ac552773/EN-2732_U00d72048-0-4.7KV.jpg/1280x960bb.jpg"
+  },
+  "zzz": {
+    "icon": "https://launcher-webstatic.hoyoverse.com/launcher-public/2026/09/02/db01dfe29c36a283b774d295b2322b54_6156045712802379853.png",
+    "art": "https://fastcdn.hoyoverse.com/static-resource-v2/2026/11/30/f4d339e8f6fe9f94d123abb5ebef49d1_1654432811875979207.webp",
+    "backupIcon": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/ee/ae/db/eeaedbac-7857-3798-b6ff-de536ff16c77/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg",
+    "backupArt": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource221/v4/64/9b/c6/649bc639-92b9-e621-c624-1c1f9feb6a1a/EN-2732-KV.jpg/1280x960bb.jpg"
+  },
+  "hi3": {
+    "icon": "https://launcher-webstatic.hoyoverse.com/launcher-public/2026/04/15/3526a039dddb4c8ca9d1083555f5781b_4169758646506802743.png",
+    "art": "https://launcher-webstatic.hoyoverse.com/launcher-public/2026/10/19/3109441a7f86bd6d0421dd9617292ac7_3664536778922094228.webp",
+    "backupIcon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/20/4b/e7/204be75d-5108-d55b-eac2-3dac080e7f3e/AppIcon-1x_U007emarketing-0-10-0-85-220-0.png/512x512bb.jpg",
+    "backupArt": "https://is1-ssl.mzstatic.com/image/thumb/PurpleSource211/v4/15/12/17/1512176b-6c6f-acf5-fd99-a07d865c0ca2/EN-2732x2048-1.jpg/1280x960bb.jpg"
+  },
+  "wuwa": {
+    "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/b8/62/ab/b862abcb-4318-da1a-ba70-e273ebdec210/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg",
+    "art": "https://hw-media-cdn-mingchao.kurogame.com/akiwebsite/website2.0/images/1796918400000/gmodop3g9se1abbljl-1796991554452.jpg"
+  },
+  "pgr": {
+    "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/f2/db/86/f2db8629-a697-d3a8-345c-16e1cc9c6f89/AppIcon-1x_U007emarketing-0-8-0-85-220-0.png/512x512bb.jpg"
+  },
+  "endfield": {
+    "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/9b/ec/0b/9bec0b72-3d0e-893b-2a13-beec7705436d/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+  },
+  "azur": {
+    "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/51/e1/d2/51e1d2ef-12b5-df36-ca1b-3a8a327c874f/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+  },
+  "silver": {
+    "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/ab/53/2d/ab532d4c-7950-9ce0-b6f6-2814953d8805/AppIcon-0-0-1x_U007emarketing-0-4-85-220.png/512x512bb.jpg"
+  },
+  "nte": {
+    "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/cf/a1/4d/cfa14d27-bb1d-7036-4d53-a578181d44f3/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+  },
+  "nikki": {
+    "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/a8/c2/d3/a8c2d352-9e2f-c63b-8a89-cfe80e710784/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/512x512bb.jpg"
+  },
+  "yysls": {
+    "icon": "https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/4c/e3/66/4ce366a9-de2a-58e6-1b31-46e5b8c5fb0c/AppIcon-0-0-1x_U007emarketing-0-11-0-85-220.png/512x512bb.jpg"
+  },
+  "calabiyau": {
+    "icon": "https://klbq-web-cms.strinova.com/prod/strinova_web/images/202411/2605541d-f8b6-42a1-a0bb-9fd25f808c2f.ico"
+  }
+}

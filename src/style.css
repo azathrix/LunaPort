@@ -408,6 +408,11 @@ article button {
 .post span {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.post time {
+  flex-shrink: 0;
+  margin-left: 12px;
 }
 time,
 footer small {

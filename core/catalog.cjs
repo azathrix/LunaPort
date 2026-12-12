@@ -128,22 +128,10 @@ async function branches(global = false, request = fetch) {
         {
           remote: b.main.tag,
           pre: b.pre_download?.tag,
-          gameId: global ? undefined : b.game.id,
           art: art[b.game.id],
         },
       ]),
   );
-}
-async function news(id, request = fetch) {
-  if (!/^[a-zA-Z0-9]+$/.test(id)) throw Error("无效游戏编号");
-  const { content } = await query(
-    "getGameContent?game_id=" + id,
-    false,
-    request,
-  );
-  return content.posts
-    .slice(0, 8)
-    .map(({ title, date, link }) => ({ title, date, link }));
 }
 // 共享启动器只能说明平台存在，不能证明旗下每款游戏都已安装。
 function library(state, locations) {
@@ -163,5 +151,4 @@ module.exports = {
   scan,
   version,
   branches,
-  news,
 };

@@ -57,4 +57,7 @@ jobs:
           "$((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())  $exe" | Set-Content SHA256SUMS.txt -Encoding ascii
           $flags = @()
           if ($tag.Contains('-rc.')) { $flags += '--prerelease' }
-          gh release create $tag $exe SHA256SUMS.txt --verify-tag --title "LunaPort $tag" --generate-notes @flags
+          $notes = "../.github/releases/$tag.md"
+          if (Test-Path -LiteralPath $notes -PathType Leaf) { $flags += @('--notes-file', $notes) }
+          else { $flags += '--generate-notes' }
+          gh release create $tag $exe SHA256SUMS.txt --verify-tag --title "LunaPort $tag" @flags
