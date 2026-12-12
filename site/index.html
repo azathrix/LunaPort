@@ -2,95 +2,231 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#10132c" />
-    <title>LunaPort 月港 · 开源游戏启动器</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>月港 LunaPort · 开源 Windows 二游启动器</title>
     <meta
       name="description"
-      content="用月港整理你的 Windows 游戏库。按需添加游戏，分开管理国服和外服，集中查看游戏更新。"
+      content="月港帮你把不同厂商的游戏放进同一个游戏库。扫描本机、分开管理国服和外服，在主页直接安装和更新已适配的游戏。"
     />
+    <meta name="theme-color" content="#f8f9ff" />
     <link rel="icon" href="avatar.png" />
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body>
+  <body id="top">
+    <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="arrow" viewBox="0 0 24 24">
+        <path d="M5 12h14m-6-6 6 6-6 6" />
+      </symbol>
+      <symbol id="spark" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 0C13.7 8.6 15.4 10.3 24 12 15.4 13.7 13.7 15.4 12 24 10.3 15.4 8.6 13.7 0 12 8.6 10.3 10.3 8.6 12 0Z"
+        />
+      </symbol>
+    </svg>
     <header>
-      <a href="./" class="brand"><img src="avatar.png" alt="" />月港</a>
-      <nav>
-        <a href="#features">功能</a
-        ><a href="https://github.com/azathrix/LunaPort#从这里开始">使用指南</a
-        ><a href="https://github.com/azathrix/LunaPort">GitHub ↗</a>
-      </nav>
+      <div class="wrap">
+        <a class="brand" href="#top"
+          ><img width="42" height="42" src="avatar.png" alt="" />LunaPort
+          <span>月港</span></a
+        >
+        <nav aria-label="页面导航">
+          <a href="#features">功能预览</a><a href="#games">支持游戏</a
+          ><a href="#faq">常见问题</a>
+        </nav>
+        <a class="source" href="https://github.com/azathrix/LunaPort"
+          >GitHub <svg aria-hidden="true"><use href="#arrow" /></svg
+        ></a>
+      </div>
     </header>
     <main>
       <section class="hero">
-        <div class="intro">
-          <h1><img src="logo.png" alt="LunaPort" /></h1>
-          <h2>常玩的游戏，一处出发。</h2>
+        <div class="visual" aria-hidden="true">
+          <img src="harbor.jpg" fetchpriority="high" alt="" />
+        </div>
+        <div class="wrap">
+          <div class="eyebrow">
+            <svg aria-hidden="true"><use href="#spark" /></svg> LUNAPORT
+          </div>
+          <h1>
+            常玩的游戏，<br />都在<em
+              >月港<svg aria-hidden="true"><use href="#spark" /></svg></em
+            >。
+          </h1>
           <p>
-            月港是一款开源的 Windows 游戏启动器。<br />扫描本机或手动添加，只留下你想玩的游戏。
+            开源的 Windows
+            二游启动器。统一管理不同厂商的游戏，分开设置国服和外服，随时查看更新进度。
           </p>
           <div class="actions">
             <a
               class="primary"
               id="download"
               href="https://github.com/azathrix/LunaPort/releases"
-              >查看发布进度 ↗</a
-            ><a id="notes" href="https://github.com/azathrix/LunaPort/releases"
-              >更新日志</a
             >
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path
+                  fill="currentColor"
+                  stroke="none"
+                  d="M2 4.5 10.5 3.3V11H2zM12 3 22 1.6V11H12zM2 12.5h8.5v8L2 19.2zM12 12.5h10V22l-10-1.3z"
+                />
+              </svg>
+              <span>下载 Windows 版</span>
+            </a>
+            <a
+              class="notes"
+              id="notes"
+              href="https://github.com/azathrix/LunaPort/releases"
+              >更新日志 <svg aria-hidden="true"><use href="#arrow" /></svg
+            ></a>
           </div>
-          <small id="status" role="status">Windows x64　·　便携版</small>
+          <small id="status" role="status">Windows x64 · 便携版 · 免安装</small>
         </div>
-        <a class="more" href="#features" aria-label="了解功能">⌄</a>
       </section>
-      <section id="features">
-        <span>✦　LUNAPORT</span>
-        <h2>你的游戏库，由你安排</h2>
-        <div class="grid">
-          <article>
-            <b>01</b>
-            <h3>常玩优先</h3>
-            <p>
-              按近 30 天的启动次数自动排序。收起快捷栏时，当前游戏始终可见。
-            </p>
-          </article>
-          <article>
-            <b>02</b>
-            <h3>国服与外服分开</h3>
-            <p>
-              分别绑定不同区服的游戏目录。启动前看清区服，切换时保留各自的设置。
-            </p>
-          </article>
-          <article>
-            <b>03</b>
-            <h3>集中查看更新</h3>
-            <p>
-              直接安装、更新和校验已适配的游戏。可分别设置安装位置和下载缓存目录。
-            </p>
-          </article>
+      <section id="features" class="wrap split">
+        <div class="intro">
+          <div class="eyebrow">PREVIEW</div>
+          <h2>打开月港</h2>
+          <div id="views" role="group" aria-label="切换界面预览">
+            <button
+              aria-pressed="true"
+              data-image="start"
+              data-alt="月港首次打开时的扫描和添加入口"
+            >
+              <b>01</b
+              ><span
+                >只添加想玩的游戏<small
+                  >扫描本机，或从目录里挑选。常玩的游戏自动排在前面。</small
+                ></span
+              >
+            </button>
+            <button
+              aria-pressed="false"
+              data-image="update"
+              data-alt="游戏主页按钮中的更新进度"
+            >
+              <b>02</b
+              ><span
+                >在主页看进度<small
+                  >点击安装或更新，留在当前页面查看百分比和已处理的容量。</small
+                ></span
+              >
+            </button>
+            <button
+              aria-pressed="false"
+              data-image="queue"
+              data-alt="更新中心显示任务进度和暂停按钮"
+            >
+              <b>03</b
+              ><span
+                >集中管理下载<small
+                  >在更新中心暂停、继续或取消任务。月港和游戏可以分别设置代理。</small
+                ></span
+              >
+            </button>
+          </div>
         </div>
-        <details>
-          <summary>哪些游戏可以直接在月港安装？</summary>
-          <p>
-            目前支持原神、崩坏：星穹铁道、绝区零、鸣潮的国服与外服，以及崩坏3国服和欧美服。其他游戏可定位已有程序或提供兼容清单。完整安装和登录仍在验证中。
-          </p>
-        </details>
-        <details>
-          <summary>游戏更新也要走代理吗？</summary>
-          <p>默认直连。可在设置的「网络代理」中，分别配置月港自身更新、国服、外服和自定义游戏。不会修改游戏进程的网络设置。</p>
-        </details>
-        <details>
-          <summary>如何开始使用？</summary>
-          <p>
-            下载便携版
-            EXE，放入可写目录后打开。添加游戏后，可选择下载，或点击「定位游戏」关联已安装的程序。预览版可能存在问题，请保留原有游戏目录和官方启动器。
-          </p>
-        </details>
+        <figure>
+          <a href="start.jpg" id="full" aria-label="打开完整截图"
+            ><img
+              src="start.jpg"
+              id="screen"
+              width="1280"
+              height="760"
+              alt="月港首次打开时的扫描和添加入口"
+              loading="lazy"
+          /></a>
+          <figcaption>
+            月港客户端截图 · 使用演示数据 <span>点击图片放大 ↗</span>
+          </figcaption>
+        </figure>
+      </section>
+      <section id="games">
+        <div class="wrap">
+          <div class="eyebrow">GAME LIBRARY</div>
+          <h2>哪些游戏可以直接更新？</h2>
+          <div class="support">
+            <article>
+              <h3>月港直接安装与更新</h3>
+              <p>原神、崩坏：星穹铁道、绝区零、鸣潮</p>
+              <small>国服与外服 · 鸣潮下载 HD 资源</small>
+              <p>崩坏3</p>
+              <small>国服与欧美服</small>
+            </article>
+            <article>
+              <h3>关联已有程序</h3>
+              <p>
+                蓝色星原：旅谣、明日方舟：终末地、异环、白银之城、战双帕弥什
+              </p>
+              <small
+                >可尝试定位本机游戏，更新需使用厂商工具。部分路径尚待实机验证。</small
+              >
+            </article>
+            <article>
+              <h3>添加自己的游戏</h3>
+              <p>
+                拖入本地 EXE，选择图标和背景。提供兼容的 HTTPS
+                清单后，还能用月港下载和校验。
+              </p>
+              <a
+                href="https://github.com/azathrix/LunaPort#给自己的游戏接入更新"
+                >查看清单示例 <svg aria-hidden="true"><use href="#arrow" /></svg
+              ></a>
+            </article>
+          </div>
+          <small
+            >目前仍在验证完整安装与登录流程。请保留原游戏目录，部分渠道需要官方启动器。</small
+          >
+        </div>
+      </section>
+      <section class="wrap split" id="faq">
+        <div>
+          <div class="eyebrow">FAQ</div>
+          <h2>常见问题</h2>
+          <a
+            class="guide"
+            href="https://github.com/azathrix/LunaPort#从这里开始"
+            >阅读使用指南 <svg aria-hidden="true"><use href="#arrow" /></svg
+          ></a>
+        </div>
+        <div>
+          <details open>
+            <summary>下载后怎么使用？</summary>
+            <p>
+              将 EXE
+              放在有写入权限的文件夹中，双击打开。首次可扫描本机，也可点「＋」添加游戏。已安装的游戏选择「定位游戏」即可。
+            </p>
+          </details>
+          <details>
+            <summary>旧版提示检查代理，怎么升级？</summary>
+            <p>
+              RC8 及更早版本请先从发布页手动下载并打开新版。RC9
+              起发现新版本时，点击标题栏的「立即更新」即可校验并自动重启。便携版会保留原文件名，请以窗口左上角的版本号为准。
+            </p>
+          </details>
+          <details>
+            <summary>怎么分别设置国服和外服的网络？</summary>
+            <p>
+              在「设置 →
+              网络代理」中分别选择月港更新、国服、外服和自定义游戏的下载方式，点击保存。不会改变游戏内的网络连接。
+            </p>
+          </details>
+          <details>
+            <summary>移出游戏库会删除游戏吗？</summary>
+            <p>
+              不会。移出只隐藏条目。卸载月港管理的游戏时，确认目录后会把整个目录移到回收站，请先备份存档。外部安装仍由系统或厂商工具卸载。
+            </p>
+          </details>
+        </div>
       </section>
     </main>
     <footer>
-      <span>LunaPort 月港　·　GPL-3.0</span
-      ><a href="https://github.com/azathrix/LunaPort/issues">反馈问题 ↗</a>
+      <div class="wrap">
+        <a class="brand" href="#top"
+          ><img src="avatar.png" width="32" height="32" alt="" />LunaPort</a
+        ><small>GPL-3.0 · 独立开源项目，与游戏厂商无隶属关系</small
+        ><a href="https://github.com/azathrix/LunaPort/issues">反馈问题 ↗</a>
+      </div>
     </footer>
     <script type="module" src="app.js"></script>
   </body>

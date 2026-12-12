@@ -609,6 +609,37 @@ async function saveNetwork() {
 }
 function launcherError(error: unknown) {
   const detail = String(error).split("Error: ").pop() || "";
+  if (detail.includes("Games busy"))
+    return t(
+      "请先完成或取消游戏任务，再更新月港",
+      "Finish or cancel game tasks before updating LunaPort.",
+    );
+  if (detail.includes("Restart unavailable"))
+    return t(
+      "无法启动更新程序，旧版已保留。请检查更新程序是否被阻止。",
+      "Updater unavailable. Check whether the updater was blocked.",
+    );
+  if (detail.includes("EEXIST"))
+    return t(
+      "下载目录已有同名文件，请移走后重试",
+      "Move the existing file in Downloads and retry.",
+    );
+  if (detail.includes("ENOSPC"))
+    return t("磁盘空间不足", "Not enough disk space.");
+  if (/EACCES|EPERM|EROFS|EBUSY/.test(detail))
+    return t(
+      "无法写入更新文件，请检查启动器目录权限或文件占用",
+      "Cannot write the update. Check folder permissions and file locks.",
+    );
+  if (
+    /Invalid download range|Download interrupted|ERR_CONNECTION_CLOSED|ERR_CONNECTION_RESET/.test(
+      detail,
+    )
+  )
+    return t(
+      "附件下载中断，请重试或检查月港更新代理",
+      "Download interrupted. Retry or check your launcher proxy.",
+    );
   const limit = detail.match(/GitHub rate limit(?: (\d+))?/);
   if (limit) {
     const reset = Number(limit[1]);
@@ -644,7 +675,15 @@ function launcherError(error: unknown) {
 }
 const newer = ref(""),
   updateStatus = ref(""),
-  updateBusy = ref(false);
+  updateBusy = ref(false),
+  downloadPercent = ref<number | null>(null),
+  restarting = ref(false);
+const updateLabel = computed(() => {
+  if (restarting.value) return t("重启中", "Restarting");
+  if (downloadPercent.value === 100) return t("校验中", "Verifying");
+  if (downloadPercent.value !== null) return downloadPercent.value + "%";
+  return t("立即更新", "Update now");
+});
 let offLauncher: (() => void) | undefined;
 let offProgress: (() => void) | undefined;
 async function launcherUpdate(download = false) {
@@ -655,19 +694,15 @@ async function launcherUpdate(download = false) {
     : t("正在检查…", "Checking…");
   try {
     if (download) {
-      const result = await api.call("launcherDownload", {
+      downloadPercent.value = 0;
+      await api.call("launcherDownload", {
         version: newer.value,
       });
-      updateStatus.value =
-        result === "saved"
-          ? t(
-              "已校验并保存到下载目录。退出月港后打开新版。",
-              "Verified in Downloads. Quit LunaPort and open the new EXE.",
-            )
-          : t(
-              "下载目录已有同名文件，请移走后重试。",
-              "File exists in Downloads. Move it and retry.",
-            );
+      restarting.value = true;
+      updateStatus.value = t(
+        "已校验，正在重启月港…",
+        "Verified. Restarting LunaPort…",
+      );
     } else {
       newer.value = await api.call("launcherCheck");
       updateStatus.value = newer.value
@@ -677,8 +712,12 @@ async function launcherUpdate(download = false) {
   } catch (error) {
     if (!download) newer.value = "";
     updateStatus.value = launcherError(error);
+    if (download) notify(updateStatus.value);
   } finally {
-    updateBusy.value = false;
+    if (!restarting.value) {
+      downloadPercent.value = null;
+      updateBusy.value = false;
+    }
   }
 }
 onUnmounted(() => {
@@ -704,7 +743,12 @@ onMounted(async () => {
   document.title = "LunaPort v" + data.value.version;
   api.ready(catalogCount);
   offLauncher = api.launcherProgress((p: number) => {
-    updateStatus.value = t("下载并校验 ", "Verifying download ") + p + "%";
+    if (downloadPercent.value === null) return;
+    downloadPercent.value = p;
+    updateStatus.value =
+      p === 100
+        ? t("正在校验新版…", "Verifying update…")
+        : t("正在下载 ", "Downloading ") + p + "%";
   });
   if (data.value.launcherAuto && data.value.startupCheck) void launcherUpdate();
   if (data.value.auto) void check(true);
@@ -766,6 +810,19 @@ onMounted(async () => {
         </button>
       </nav>
       <button
+        v-if="newer"
+        class="update-now"
+        :disabled="updateBusy"
+        :title="
+          t('更新并重启月港至 v', 'Update and restart LunaPort to v') + newer
+        "
+        @click="launcherUpdate(true)"
+      >
+        <LoaderCircle v-if="downloadPercent !== null" class="spin" />
+        <Download v-else />
+        {{ updateLabel }}
+      </button>
+      <button
         class="project-link"
         title="GitHub"
         aria-label="GitHub"
@@ -786,11 +843,7 @@ onMounted(async () => {
         :title="t('设置', 'Settings')"
         @click="tab = 3"
       >
-        <Settings /><b
-          v-if="newer"
-          class="release-dot"
-          :title="'v' + newer"
-        ></b></button
+        <Settings /></button
       ><i /> <button @click="call('window', 'min')"><Minus /></button
       ><button @click="call('window', 'max')"><Square :size="14" /></button
       ><button class="close" @click="call('window', 'close')"><X /></button>
@@ -1248,7 +1301,7 @@ onMounted(async () => {
               :disabled="updateBusy"
               @click="launcherUpdate(true)"
             >
-              {{ t("下载新版", "Download") }}
+              {{ updateLabel }}
             </button>
           </div>
         </div>

@@ -208,13 +208,35 @@ article button {
   background: none;
   padding: 10px;
 }
-.release-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #ffda87;
-  align-self: flex-start;
-  margin-left: -5px;
+header .update-now {
+  margin-right: 6px;
+  min-width: 108px;
+  height: 32px;
+  padding: 0 13px;
+  gap: 6px;
+  border-radius: 18px;
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: #131932;
+  background: var(--accent);
+  box-shadow: 0 2px 12px #0c102733;
+}
+header .update-now svg {
+  width: 15px;
+  height: 15px;
+}
+header .update-now:hover:not(:disabled) {
+  background: #fff;
+}
+header .update-now:disabled {
+  opacity: 0.9;
+  cursor: progress;
+}
+@media (max-width: 1080px) {
+  header:has(.update-now) .wordmark {
+    display: none;
+  }
 }
 header i {
   height: 16px;

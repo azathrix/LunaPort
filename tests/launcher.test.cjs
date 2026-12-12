@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { repo, latest } = require("../site/releases.mjs");
-const { download } = require("../core/launcher.cjs");
+const { download, configureSession } = require("../core/launcher.cjs");
 const body = Buffer.from("test only");
 const hash = createHash("sha256").update(body).digest("hex");
 function release(v) {
@@ -51,6 +51,57 @@ test("reject untrusted release assets and API failures", async () => {
     await assert.rejects(latest(mock(bad)));
   }
   await assert.rejects(latest(async () => new Response(null, { status: 403 })));
+});
+test("月港更新只允许 GitHub 的 HTTPS 请求，检查每一跳", () => {
+  let filter;
+  configureSession({ webRequest: { onBeforeRequest: (fn) => (filter = fn) } });
+  const blocked = (url) => {
+    let result;
+    filter({ url }, (decision) => (result = decision.cancel));
+    return result;
+  };
+  assert.equal(blocked("https://github.com/azathrix/LunaPort"), false);
+  assert.equal(
+    blocked("https://api.github.com/repos/azathrix/LunaPort"),
+    false,
+  );
+  assert.equal(
+    blocked("https://release-assets.githubusercontent.com/data"),
+    false,
+  );
+  assert.equal(blocked("https://github.com.example.org/evil"), true);
+  assert.equal(blocked("http://github.com/"), true);
+  assert.equal(blocked("file:///test.exe"), true);
+});
+test("Electron 下载响应 URL 为空时仍校验内容，断线后严格按区间续传", async (t) => {
+  fs.mkdirSync("work", { recursive: true });
+  const dir = fs.mkdtempSync(path.resolve("work", "resume-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const r = await latest(mock(release("1.0.0")));
+  const save = (request) => download(r, dir, request, () => {});
+  const partial = async (_, { headers }) => {
+    if (!headers.Range) return new Response(body.subarray(0, 4));
+    assert.equal(headers.Range, "bytes=4-");
+    return new Response(body.subarray(4), {
+      status: 206,
+      headers: { "Content-Range": "bytes 4-8/9" },
+    });
+  };
+  await assert.rejects(
+    save(async () => new Response("incorrect")),
+    /SHA-256/,
+  );
+  await assert.rejects(
+    save(async () => new Response(body.subarray(0, 4))),
+    /range/,
+  );
+  await assert.rejects(
+    save(async () => ({ ok: true, body: [body], url: "http://github.com/" })),
+    /Invalid/,
+  );
+  assert.deepEqual(fs.readdirSync(dir), []);
+  const dest = await save(partial);
+  assert.deepEqual(fs.readFileSync(dest), body);
 });
 test("verify download before publishing, clean partial files and preserve existing files", async (t) => {
   fs.mkdirSync("work", { recursive: true });

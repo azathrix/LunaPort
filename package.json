@@ -1,7 +1,7 @@
 {
   "name": "lunaport",
   "productName": "LunaPort",
-  "version": "1.0.0-rc.8",
+  "version": "1.0.0-rc.9",
   "main": "main.cjs",
   "license": "GPL-3.0",
   "description": "LunaPort 月港游戏启动器",
@@ -13,6 +13,7 @@
     "pack": "npm run build && electron-builder --win portable --x64"
   },
   "build": {
+    "afterPack": "./build/updater.cjs",
     "appId": "io.github.azathrix.lunaport",
     "files": [
       "dist/**/*",

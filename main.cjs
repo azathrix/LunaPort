@@ -35,8 +35,10 @@ const { normalize, network } = require("./core/network.cjs");
 const { pathsFor } = require("./core/storage.cjs");
 const { latest } = require("./site/releases.mjs");
 const launcher = require("./core/launcher.cjs");
+const { upgrade } = require("./core/restart.cjs");
 let candidate,
-  updating = false;
+  updating = false,
+  installingLauncher = false;
 const smoke = !app.isPackaged && process.env.LUNAPORT_SMOKE === "1";
 const probe = process.argv.includes("--self-test");
 if (smoke || probe) {
@@ -61,6 +63,7 @@ async function routed(scope, fn) {
 }
 async function launcherRequest(config) {
   const ses = session.fromPartition("lunaport-updates", { cache: false });
+  launcher.configureSession(ses);
   await ses.setProxy(
     config.mode === "custom"
       ? { mode: "fixed_servers", proxyRules: config.address }
@@ -324,7 +327,7 @@ async function check(ids) {
         }
       }),
   ]);
-  if (firstCheck && state.managed && !smoke && !probe) {
+  if (firstCheck && state.managed && !smoke && !probe && !installingLauncher) {
     for (const id of polls.keys())
       if (ids.includes(id) && game(id).ready && game(id).update) enqueue(id);
   }
@@ -528,6 +531,11 @@ function assertExe(p) {
     throw Error("请选择有效的本地 EXE");
 }
 async function handle(action, a = {}) {
+  if (
+    installingLauncher &&
+    ["download", "all", "resume", "uninstall", "start"].includes(action)
+  )
+    throw Error("月港正在更新，请稍后再试");
   if (action === "proxies") {
     const value = normalize(a);
     state.proxies = value;
@@ -570,7 +578,15 @@ async function handle(action, a = {}) {
   }
   if (action === "launcherCheck" || action === "launcherDownload") {
     if (updating) throw Error("Update in progress");
+    if (action === "launcherDownload") {
+      if (!candidate || candidate.version !== a.version)
+        throw Error("Check again");
+      if (uninstalling.size || [...jobs.keys()].some(busy))
+        throw Error("Games busy");
+      installingLauncher = true;
+    }
     updating = true;
+    let restarting = false;
     try {
       const request = await launcherRequest(proxies().launcher);
       if (action === "launcherCheck") {
@@ -578,21 +594,14 @@ async function handle(action, a = {}) {
         candidate = await latest(request, app.getVersion());
         return candidate?.version || "";
       }
-      if (!candidate || candidate.version !== a.version)
-        throw Error("Check again");
-      const dest = await launcher.download(
-        candidate,
-        app.getPath("downloads"),
-        request,
-        (percent) => send("launcherProgress", percent),
+      await upgrade(app, candidate, request, (percent) =>
+        send("launcherProgress", percent),
       );
-      shell.showItemInFolder(dest);
-      return "saved";
-    } catch (err) {
-      if (err.code === "EEXIST") return "exists";
-      throw err;
+      restarting = true;
+      setImmediate(() => app.quit());
+      return "restarting";
     } finally {
-      updating = false;
+      updating = installingLauncher = restarting;
     }
   }
   if (action === "load") return snapshot();
@@ -939,6 +948,11 @@ else
     app.on("second-instance", showLauncher);
     app.once("will-quit", removeTray);
     if (probe) {
+      if (
+        app.isPackaged &&
+        !file(path.join(process.resourcesPath, "LunaPortUpdater.exe"))
+      )
+        return app.exit(5);
       const timeout = setTimeout(() => app.exit(2), 30000);
       ipcMain.once("ready-test", (e, count) => {
         const testWorker = new Worker(downloadWorker);
