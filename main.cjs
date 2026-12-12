@@ -22,6 +22,7 @@ const {
   compare,
 } = require("./core/catalog.cjs");
 const { url, install, manifest } = require("./core/update.cjs");
+const { activity, record } = require("./core/library.cjs");
 const kuro = require("./core/kuro.cjs");
 const smoke = !app.isPackaged && process.env.LUNAPORT_SMOKE === "1";
 const probe = process.argv.includes("--self-test");
@@ -72,6 +73,7 @@ function list() {
       .map((id) => ({
         id,
         custom: true,
+        region: "local",
         brand: "本地",
         en: "LOCAL GAME",
         color: "#ade6ff",
@@ -98,6 +100,7 @@ function game(id) {
     launcher,
     local,
     ...info,
+    ...activity(state, id),
     update,
     ready: file(exe),
     official: file(launcher),
@@ -158,7 +161,8 @@ async function snapshot() {
     rows,
     available: games
       .filter((x) => !rows.some((r) => r.id === x.id))
-      .map(({ id, name, en, brand, color, visual }) => ({
+      .map(({ id, name, en, brand, color, visual, region }) => ({
+        region,
         visual,
         id,
         name,
@@ -166,6 +170,7 @@ async function snapshot() {
         brand,
         color,
       })),
+    reduced: !!state.reduced,
     managed: !!state.managed,
     auto: state.auto,
     art: state.art,
@@ -190,7 +195,11 @@ async function check(ids) {
           remote.wuwa = { ...data, local };
         })
         .catch((e) => errors.push("鸣潮 " + e.message)),
-    members.some((x) => x.biz) &&
+    members.some((x) => x.biz && x.region === "global") &&
+      branches(true)
+        .then((data) => Object.assign(remote, data))
+        .catch((e) => errors.push("HoYoPlay 外服 " + e.message)),
+    members.some((x) => x.biz && x.region === "cn") &&
       branches()
         .then((data) => Object.assign(remote, data))
         .catch((e) => errors.push("HoYoPlay " + e.message)),
@@ -310,6 +319,7 @@ async function handle(action, a = {}) {
     return snapshot();
   }
   if (action === "prefs") {
+    state.reduced = !!a.reduced;
     state.managed = !!a.managed;
     state.auto = !!a.auto;
     state.lang = a.lang === "en" ? "en" : "zh";
@@ -381,7 +391,9 @@ async function handle(action, a = {}) {
           (!x.local || x.update),
       )) {
       if (!groups.has(x.launcher)) groups.set(x.launcher, []);
-      groups.get(x.launcher).push(x.name);
+      groups
+        .get(x.launcher)
+        .push(x.name + (x.region === "global" ? " · 外服" : " · 国服"));
     }
     if (!groups.size) return;
     const detail = [...groups]
@@ -412,6 +424,11 @@ async function handle(action, a = {}) {
   const g = game(a.id),
     id = g.id;
   switch (action) {
+    case "group": {
+      const usage = record(state, id, a.mode);
+      write();
+      return usage;
+    }
     case "select":
       state.last = id;
       write();
@@ -433,7 +450,11 @@ async function handle(action, a = {}) {
       assertExe(p);
       const ok = await dialog.showMessageBox(win, {
         type: "question",
-        message: "启动 " + g.name + "？",
+        message:
+          "启动 " +
+          g.name +
+          (g.custom ? "" : g.region === "global" ? " · 外服" : " · 国服") +
+          "？",
         detail: p,
         buttons: ["取消", "启动"],
         defaultId: 0,
@@ -442,8 +463,14 @@ async function handle(action, a = {}) {
       if (ok.response === 1) {
         const error = await shell.openPath(p);
         if (error) throw Error(error);
+        if (!a.official) {
+          const usage = record(state, id, "launch");
+          write();
+          return usage;
+        }
+        return true;
       }
-      return;
+      return false;
     }
     case "export": {
       const p = (
@@ -463,8 +490,10 @@ async function handle(action, a = {}) {
       if (busy(id)) throw Error("无法移除，请检查下载任务");
       media.delete(id + "-icon");
       media.delete(id);
-      if (g.custom) delete state.items[id];
-      else {
+      if (g.custom) {
+        delete state.items[id];
+        if (state.activity) delete state.activity[id];
+      } else {
         state.membership ??= {};
         state.membership[id] = false;
       }

@@ -202,3 +202,40 @@ test("共享启动器不等于游戏已安装，保留手动选择和移除记�
   state.membership.rail = true;
   assert.deepEqual(ids(), ["rail", "azur", "silver"]);
 });
+test("常玩按近 30 天启动计数，手动分组优先且区服独立", () => {
+  const { activity, record } = require("../core/library.cjs");
+  const s = {},
+    day = 86400000;
+  for (const n of [1, 2, 3]) record(s, "rail", "launch", day * n);
+  assert.equal(activity(s, "rail", 4 * day).frequent, true);
+  assert.equal(activity(s, "rail", 31 * day).frequent, false);
+  assert.equal(activity(s, "rail-global", 4 * day).plays, 0);
+  assert.equal(record(s, "rail", "quiet", 4 * day).frequent, false);
+  assert.equal(record(s, "rail", "auto", 4 * day).frequent, true);
+  assert.equal(record(s, "rail-global", "pin", 4 * day).frequent, true);
+  assert.equal(
+    activity(JSON.parse(JSON.stringify(s)), "rail-global", 100 * day).frequent,
+    true,
+  );
+  assert.throws(() => record(s, "rail", "invalid"));
+});
+test("双端原神独立扫描，海外版不继承国服启动器或更新分支", (t) => {
+  const { games } = require("../core/catalog.cjs");
+  const root = fixture(t);
+  for (const dir of ["HoYoPlay", "Genshin Impact Game"])
+    fs.mkdirSync(path.join(root, dir));
+  for (const exe of [
+    "HoYoPlay/launcher.exe",
+    "Genshin Impact Game/GenshinImpact.exe",
+    "Genshin Impact Game/YuanShen.exe",
+  ])
+    fs.writeFileSync(path.join(root, exe), "");
+  const found = scan([root]);
+  assert.ok(found.genshin.launcher);
+  assert.notEqual(found.genshin.exe, found["genshin-global"].exe);
+  assert.equal(found["genshin-global"].launcher, undefined);
+  for (const game of games.filter((x) => x.region === "global")) {
+    assert.equal(game.site, undefined);
+    if (game.biz) assert.match(game.biz, /_global$/);
+  }
+});

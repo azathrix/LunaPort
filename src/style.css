@@ -524,3 +524,253 @@ form input {
     transform: rotate(360deg);
   }
 }
+/* 区服与分组 */
+.filters,
+.servers {
+  gap: 6px;
+  margin: 0 0 20px;
+}
+.filters button,
+.servers button,
+.filters select {
+  font-size: 13px;
+  padding: 8px 14px;
+  border-radius: 20px;
+}
+.filters small {
+  opacity: 0.78;
+}
+.current,
+.lit,
+.current:hover {
+  background: #ffdc921e;
+  color: #ffe3a3;
+  box-shadow: 0 0 0 1px #f8d99555 inset;
+}
+.tile {
+  position: relative;
+  min-width: 0;
+}
+.tile .card {
+  width: 100%;
+}
+.region,
+.mode,
+.os {
+  font:
+    600 12px "Segoe UI",
+    "Microsoft YaHei UI",
+    sans-serif;
+  background: #101731de;
+  color: #fff;
+  border: 1px solid #ffffff38;
+  border-radius: 8px;
+  white-space: nowrap;
+  padding: 5px 9px;
+  backdrop-filter: blur(10px);
+}
+.mode {
+  position: absolute;
+  right: 11px;
+  top: 11px;
+  cursor: pointer;
+  max-width: 124px;
+}
+.mode.lit {
+  color: #ffe3a2;
+}
+.mode option {
+  background: #151a35;
+  color: white;
+}
+.region.cn {
+  color: #ffe3ae;
+}
+.region.global,
+.os {
+  color: #91f3ff;
+  background: #0b3045ed;
+}
+.tile .region {
+  position: absolute;
+  left: 11px;
+  top: 11px;
+  pointer-events: none;
+}
+.os {
+  position: absolute;
+  bottom: -2px;
+  right: -3px;
+  padding: 0 3px;
+  font: 700 10px/14px "Segoe UI";
+  border-radius: 5px;
+}
+.servers {
+  margin-bottom: 0;
+}
+.picker .find,
+.servers + p {
+  margin: 0;
+}
+.picker .grid {
+  min-height: 0;
+}
+.actions {
+  gap: 6px;
+}
+footer .actions button {
+  padding: 10px;
+}
+.actions .region {
+  margin-right: auto;
+  padding: 9px 12px;
+}
+footer .launch {
+  width: 100%;
+  min-width: max(22vw, 280px);
+  overflow: hidden;
+  position: relative;
+}
+footer .pin.lit {
+  color: #ffe3a3;
+}
+.more {
+  color: white;
+  background: #ffffff12;
+  height: 30px;
+}
+.more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.rail button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 3px 12px #0006;
+}
+.rail button.selected {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.rail .rail-leave-active,
+.tiles-leave-active {
+  position: absolute;
+  pointer-events: none;
+}
+.rail-move,
+.tiles-move {
+  transition: transform 0.32s cubic-bezier(0.2, 0.7, 0.25, 1);
+}
+.rail-enter-active,
+.tiles-enter-active,
+.rail-leave-active,
+.tiles-leave-active {
+  transition:
+    opacity 0.18s,
+    transform 0.22s;
+}
+.rail-enter-from,
+.tiles-enter-from,
+.rail-leave-to,
+.tiles-leave-to {
+  opacity: 0;
+  transform: scale(0.94);
+}
+.wall {
+  animation: none;
+}
+.scene-enter-active {
+  transition:
+    opacity 0.4s ease,
+    transform 0.55s ease-out;
+}
+.scene-enter-from {
+  opacity: 0;
+  transform: scale(1.018);
+}
+.scene-leave-active {
+  transition: opacity 0.36s ease 0.08s;
+}
+.scene-leave-to {
+  opacity: 0;
+}
+.shade {
+  transition:
+    background-color 0.25s,
+    backdrop-filter 0.25s;
+}
+.hero,
+.panel {
+  animation: appear 0.2s ease-out;
+}
+.hero article,
+.hero footer,
+.hero .title,
+.tile > .card,
+.veil form {
+  animation: rise 0.28s cubic-bezier(0.16, 0.8, 0.3, 1) backwards;
+}
+.hero article {
+  animation-delay: 50ms;
+}
+.hero footer {
+  animation-delay: 85ms;
+}
+.tile > .card {
+  animation-delay: var(--delay);
+}
+.veil {
+  animation: appear 0.18s;
+}
+.launch:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-130%) skew(-18deg);
+  background: linear-gradient(90deg, transparent, #fff9, transparent);
+  pointer-events: none;
+}
+.launch:hover:after {
+  transition: transform 0.65s;
+  transform: translateX(130%) skew(-18deg);
+}
+.launch:active {
+  transform: scale(0.98);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.reduced *,
+.reduced *:after {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (max-width: 1050px) {
+  .bar {
+    flex-wrap: wrap;
+  }
+  .bar button {
+    padding: 9px;
+  }
+  .find input {
+    width: 142px;
+  }
+  .panel {
+    right: 25px;
+    left: 114px;
+  }
+}
+.no-match {
+  grid-column: 1/-1;
+}

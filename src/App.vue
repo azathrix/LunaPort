@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted } from "vue";
+import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import {
   LayoutGrid,
   Download,
@@ -21,6 +21,9 @@ import {
   ScanLine,
   Check,
   House,
+  Star,
+  ChevronDown,
+  LoaderCircle,
 } from "@lucide/vue";
 type Job = {
   id: string;
@@ -29,7 +32,13 @@ type Job = {
   done: number;
   error?: string;
 };
+type Mode = "auto" | "pin" | "quiet";
 type Game = {
+  region: "cn" | "global" | "local";
+  mode: Mode;
+  plays: number;
+  lastPlay: number;
+  frequent: boolean;
   id: string;
   name: string;
   en: string;
@@ -60,6 +69,7 @@ type State = {
   rows: Game[];
   available: Game[];
   last: string;
+  reduced: boolean;
   managed: boolean;
   auto: boolean;
   art: boolean;
@@ -68,12 +78,31 @@ type State = {
   errors?: string[];
 };
 import { resolveArt, resetArt } from "./art";
+const wallpaper = ref<HTMLVideoElement>();
+function syncVideo() {
+  const video = wallpaper.value;
+  if (!video) return;
+  if (
+    tab.value !== 0 ||
+    document.hidden ||
+    data.value.reduced ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    video.pause();
+  else
+    void video.play().catch((e) => {
+      if (e.name !== "AbortError") notify(e.message);
+    });
+}
+const catalogLoading = ref(false);
+let generation = 0;
 const incomplete = ref<Game[]>([]);
 let catalogCount = 0;
 const api = (window as any).luna;
 const data = ref<State>({
   rows: [],
   available: [],
+  reduced: false,
   managed: false,
   auto: true,
   art: true,
@@ -89,11 +118,75 @@ const tab = ref(0),
 const picking = ref(false),
   search = ref(""),
   loaded = ref(false);
+const server = ref("all"),
+  group = ref("all"),
+  pickServer = ref("cn"),
+  expanded = ref(false),
+  launching = ref(""),
+  scanning = ref(false);
+const regionName = (x: Partial<Game>) =>
+  x.region === "global"
+    ? t("外服", "Global")
+    : x.region === "cn"
+      ? t("国服", "CN")
+      : t("本地", "Local");
+const sorted = computed(() =>
+  [...data.value.rows].sort(
+    (a, b) =>
+      Number(b.mode === "pin") - Number(a.mode === "pin") ||
+      Number(b.frequent) - Number(a.frequent) ||
+      Number(a.mode === "quiet") - Number(b.mode === "quiet") ||
+      b.plays - a.plays ||
+      b.lastPlay - a.lastPlay,
+  ),
+);
+const shortcuts = computed(() => {
+  const active = sorted.value.filter((x) => x.mode !== "quiet");
+  return active.slice(0, Math.max(5, active.filter((x) => x.frequent).length));
+});
+const rail = computed(() => (expanded.value ? sorted.value : shortcuts.value));
+const modes = computed(() => [
+  { id: "auto", label: t("自动", "Auto") },
+  { id: "pin", label: t("★ 常玩", "★ Pinned") },
+  { id: "quiet", label: t("低频", "Occasional") },
+]);
+const groups = computed(() => [
+  { id: "all", label: t("全部", "All") },
+  { id: "frequent", label: t("常玩", "Frequent") },
+  { id: "other", label: t("其他", "Other") },
+  { id: "quiet", label: t("低频", "Occasional") },
+]);
+const belongs = (x: Game, k: string) =>
+  k === "all" ||
+  (k === "frequent"
+    ? x.frequent
+    : k === "quiet"
+      ? x.mode === "quiet"
+      : !x.frequent && x.mode !== "quiet");
+const byServer = computed(() =>
+  sorted.value.filter(
+    (x) => server.value === "all" || x.region === server.value,
+  ),
+);
+async function setGroup(x: Partial<Game>, mode: Mode) {
+  const usage = await call("group", { id: x.id, mode });
+  if (!usage) return;
+  Object.assign(x, usage);
+  const row = data.value.rows.find((r) => r.id === x.id);
+  if (row) Object.assign(row, usage);
+  notify(x.name + " · " + modes.value.find((m) => m.id === mode)?.label);
+}
+function onMediaError(event: Event) {
+  const target = event.target as HTMLMediaElement | HTMLImageElement;
+  if (g.value && target.getAttribute("src") === art.value) hide(g.value);
+}
 const choices = computed(() =>
-  data.value.available.filter((x) =>
-    (x.name + x.brand + x.en)
-      .toLowerCase()
-      .includes(search.value.trim().toLowerCase()),
+  data.value.available.filter(
+    (x) =>
+      x.region === pickServer.value &&
+      (x.name + x.brand + x.en)
+        .toLowerCase()
+        .includes(search.value.trim().toLowerCase()),
   ),
 );
 function hide(x: Game) {
@@ -104,6 +197,7 @@ function hide(x: Game) {
     incomplete.value.push(x);
 }
 function openPicker() {
+  pickServer.value = server.value === "global" ? "global" : "cn";
   search.value = "";
   picking.value = true;
 }
@@ -112,13 +206,18 @@ async function add(id: string) {
   if (!r) return;
   picking.value = false;
   selected.value = id;
+  server.value = "all";
+  group.value = "all";
   tab.value = 0;
   query.value = "";
   if (data.value.auto) void check(true);
 }
 async function scanGames() {
+  if (scanning.value) return;
+  scanning.value = true;
   const ids = new Set(data.value.rows.map((x) => x.id));
   const r = await refresh("scan");
+  scanning.value = false;
   if (!r) return;
   const added = data.value.rows.filter((x) => !ids.has(x.id));
   notify(
@@ -137,8 +236,12 @@ const art = computed(() => (g.value ? g.value.picture : "./harbor.png"));
 const t = (zh: string, en: string) => (data.value.lang === "en" ? en : zh);
 const news = ref<{ title: string; date: string; link: string }[]>([]);
 const visible = computed(() =>
-  data.value.rows.filter((x) =>
-    (x.name + x.en + x.brand).toLowerCase().includes(query.value.toLowerCase()),
+  byServer.value.filter(
+    (x) =>
+      belongs(x, group.value) &&
+      (x.name + x.en + x.brand)
+        .toLowerCase()
+        .includes(query.value.toLowerCase()),
   ),
 );
 const updates = computed(() => data.value.rows.filter((x) => x.update));
@@ -169,7 +272,18 @@ async function refresh(action = "load", arg?: any) {
     catalogCount =
       result.rows.filter((x: Game) => !x.custom).length +
       result.available.length;
-    const all: Game[] = [...result.rows, ...result.available];
+    const current = ++generation;
+    const all: Game[] = result.rows;
+    // 未添加的游戏在后台核验素材，避免某张远程图片阻塞整个窗口。
+    const waiting: Game[] = result.available;
+    catalogLoading.value = true;
+    const catalog = Promise.all(
+      waiting.map(async (x) => {
+        const pair = await resolveArt(x, result.art);
+        if (pair) Object.assign(x, pair);
+        return !!pair;
+      }),
+    );
     const complete = new Set<Game>();
     await Promise.all(
       all.map(async (x) => {
@@ -184,8 +298,17 @@ async function refresh(action = "load", arg?: any) {
       (x: Game) => x.custom && !complete.has(x),
     );
     result.rows = result.rows.filter((x: Game) => complete.has(x));
-    result.available = result.available.filter((x: Game) => complete.has(x));
+    if (current !== generation) return;
+    result.available = data.value.available.filter(
+      (row) =>
+        waiting.some((x) => x.id === row.id) && data.value.art === result.art,
+    );
     data.value = result;
+    void catalog.then((valid) => {
+      if (current !== generation) return;
+      data.value.available = waiting.filter((_, i) => valid[i]);
+      catalogLoading.value = false;
+    });
   }
   return result;
 }
@@ -202,6 +325,7 @@ async function check(silent = false) {
 }
 async function choose(x: Game) {
   selected.value = x.id;
+  if (!shortcuts.value.some((row) => row.id === x.id)) expanded.value = true;
   tab.value = 0;
   query.value = "";
   await call("select", { id: x.id });
@@ -258,6 +382,8 @@ function drop(e: DragEvent) {
   else notify(t("请拖入 EXE 文件", "Drop an EXE file"));
 }
 function status(x: Game) {
+  if (x.region === "global" && !x.ready && !x.official)
+    return t("待绑定外服客户端", "Link global client");
   if (x.update) return t("可更新至 ", "Update to ") + x.remote;
   if (x.local && x.remote === x.local)
     return t("已是最新 ", "Up to date ") + x.local;
@@ -275,19 +401,36 @@ function label(x: Game) {
   if (x.site) return t("前往官网", "Website");
   return t("配置游戏", "Configure");
 }
+async function start(x: Game, official: boolean) {
+  if (launching.value) return;
+  launching.value = x.id;
+  try {
+    const result = await call("start", { id: x.id, official });
+    if (result) {
+      const row = data.value.rows.find((r) => r.id === x.id);
+      if (row && typeof result === "object") Object.assign(row, result);
+      notify(
+        t("已请求启动 ", "Launch requested: ") + x.name + " · " + regionName(x),
+      );
+      await new Promise((r) => window.setTimeout(r, 1600));
+    }
+  } finally {
+    launching.value = "";
+  }
+}
 async function run(x: Game) {
   if (x.source && x.update) {
     tab.value = 2;
     return refresh("download", { id: x.id });
   }
-  if (x.official && (x.update || !x.ready))
-    return call("start", { id: x.id, official: true });
-  if (x.ready) return call("start", { id: x.id });
+  if (x.official && (x.update || !x.ready)) return start(x, true);
+  if (x.ready) return start(x, false);
   if (x.site) return call("site", { id: x.id });
   edit(x);
 }
 async function prefs() {
   await refresh("prefs", {
+    reduced: data.value.reduced,
     managed: data.value.managed,
     auto: data.value.auto,
     lang: data.value.lang,
@@ -316,7 +459,13 @@ watch(
     }
   },
 );
+watch([tab, wallpaper, () => data.value.reduced], syncVideo, { flush: "post" });
+onUnmounted(() => {
+  clearTimeout(timer);
+  document.removeEventListener("visibilitychange", syncVideo);
+});
 onMounted(async () => {
+  document.addEventListener("visibilitychange", syncVideo);
   api.progress((j: Job) => {
     const x = data.value.rows.find((x) => x.id === j.id);
     if (x) x.job = j;
@@ -339,6 +488,7 @@ onMounted(async () => {
   </div>
   <main
     v-if="loaded"
+    :class="{ reduced: data.reduced }"
     :style="{ '--accent': g?.color || '#ffe0a1' }"
     @dragover.prevent
     @drop.prevent="drop"
@@ -347,17 +497,19 @@ onMounted(async () => {
       picking = false;
     "
   >
-    <video
-      v-if="g?.video"
-      :key="art"
-      class="wall"
-      :src="art"
-      @error="g && hide(g)"
-      autoplay
-      loop
-      muted
-    ></video>
-    <img v-else class="wall" :src="art" :key="art" @error="g && hide(g)" />
+    <Transition name="scene"
+      ><video
+        v-if="g?.video"
+        :key="art"
+        class="wall"
+        :src="art"
+        @error="onMediaError"
+        ref="wallpaper"
+        loop
+        muted
+      ></video>
+      <img v-else class="wall" :src="art" :key="art" @error="onMediaError" />
+    </Transition>
     <div class="shade" :class="{ solid: tab }"></div>
     <header>
       <strong
@@ -383,19 +535,35 @@ onMounted(async () => {
       ><button class="close" @click="call('window', 'close')"><X /></button>
     </header>
     <aside>
-      <div class="rail">
+      <TransitionGroup class="rail" tag="div" name="rail">
         <button
-          v-for="x in data.rows"
-          :title="x.name"
+          v-for="x in rail"
+          :key="x.id"
+          :title="x.name + ' · ' + regionName(x)"
           :class="{ selected: x.id === g?.id && !tab }"
           @click="choose(x)"
           :style="{ '--tile': x.color }"
         >
-          <img :src="x.icon" :alt="x.name" @error="hide(x)" /><em
-            v-if="x.update"
-          />
+          <img :src="x.icon" :alt="x.name" @error="hide(x)" /><small
+            v-if="x.region === 'global'"
+            class="os"
+            >OS</small
+          ><em v-if="x.update" />
         </button>
-      </div>
+      </TransitionGroup>
+      <button
+        v-if="shortcuts.length < data.rows.length"
+        class="more"
+        @click="expanded = !expanded"
+        :aria-expanded="expanded"
+        :title="
+          expanded
+            ? t('只看快捷游戏', 'Shortcuts')
+            : t('展开全部游戏', 'Show all')
+        "
+      >
+        <ChevronDown />
+      </button>
       <button
         class="add"
         @click="openPicker"
@@ -427,7 +595,9 @@ onMounted(async () => {
     </section>
     <section v-else-if="!tab && g" class="hero" :key="g.id">
       <div
-        v-show="!art?.includes('launcher-webstatic.mihoyo.com')"
+        v-show="
+          (!g.art && !art?.includes('launcher-webstatic.mihoyo.com')) || !!g.bg
+        "
         class="title"
       >
         <small>✦　{{ g.en }}</small>
@@ -462,7 +632,20 @@ onMounted(async () => {
         ></template>
       </article>
       <footer>
-        <div class="row">
+        <div class="row actions">
+          <span class="region" :class="g.region">{{ regionName(g) }}</span>
+          <button
+            class="pin"
+            :class="{ lit: g.mode === 'pin' }"
+            :title="
+              g.mode === 'pin'
+                ? t('恢复自动分组', 'Restore automatic grouping')
+                : t('固定常玩', 'Pin')
+            "
+            @click="setGroup(g, g.mode === 'pin' ? 'auto' : 'pin')"
+          >
+            <Star :fill="g.mode === 'pin' ? 'currentColor' : 'none'" />
+          </button>
           <button
             v-if="g.ready || g.official"
             @click="call('folder')"
@@ -471,15 +654,19 @@ onMounted(async () => {
             <FolderOpen /></button
           ><button
             v-if="g.official"
-            @click="call('start', { id: g.id, official: true })"
+            @click="start(g, true)"
+            :disabled="!!launching"
           >
             {{ t("官方启动器", "Launcher") }}<ArrowUpRight /></button
           ><button @click="edit(g)" :title="t('游戏设置', 'Configure')">
             <SlidersHorizontal />
           </button>
         </div>
-        <button class="launch" @click="run(g)">
-          <Play fill="currentColor" />{{ label(g) }}
+        <button class="launch" :disabled="!!launching" @click="run(g)">
+          <LoaderCircle v-if="launching === g.id" class="spin" /><Play
+            v-else
+            fill="currentColor"
+          />{{ launching === g.id ? t("正在启动", "Launching") : label(g) }}
         </button>
         <small>{{
           g.pre
@@ -492,7 +679,7 @@ onMounted(async () => {
         }}</small>
       </footer>
     </section>
-    <section v-else class="panel">
+    <section v-else class="panel" :key="tab">
       <div class="row bar">
         <h2>{{ tabs[tab] || t("设置", "Settings") }}</h2>
         <span class="fill"></span>
@@ -502,7 +689,10 @@ onMounted(async () => {
               v-model="query"
               :placeholder="t('搜索游戏或厂商', 'Search')"
           /></label>
-          <button @click="scanGames"><ScanLine />{{ t("扫描", "Scan") }}</button
+          <button @click="scanGames" :disabled="scanning">
+            <ScanLine :class="{ spin: scanning }" />{{
+              t("扫描", "Scan")
+            }}</button
           ><button class="primary" @click="openPicker">
             <Plus />{{ t("添加游戏", "Add game") }}
           </button></template
@@ -530,30 +720,93 @@ onMounted(async () => {
           </button></template
         >
       </div>
-      <div v-if="tab === 1" class="grid">
+      <div v-if="tab === 1" class="row filters">
         <button
-          v-for="x in visible"
-          class="card"
-          :key="x.id"
-          @click="choose(x)"
-          :style="{ '--tile': x.color }"
+          v-for="m in groups"
+          :class="{ current: group === m.id }"
+          @click="group = m.id"
         >
-          <img
-            v-if="!x.video"
-            class="cover"
-            :src="x.picture"
-            alt=""
-            @error="hide(x)"
-          />
-          <img class="badge" :src="x.icon" :alt="x.name" @error="hide(x)" />
-          <div>
-            <strong>{{ x.name }}</strong>
-            <p>{{ status(x) }}</p>
-          </div>
-          <ChevronRight />
+          {{ m.label }}
+          <small>{{ byServer.filter((x) => belongs(x, m.id)).length }}</small>
         </button>
-        <p v-if="!visible.length">{{ t("没有匹配的游戏", "No results") }}</p>
+        <span class="fill"></span
+        ><select v-model="server" aria-label="游戏区服">
+          <option value="all">{{ t("全部区服", "All regions") }}</option>
+          <option value="cn">{{ t("国服", "CN") }}</option>
+          <option value="global">{{ t("外服", "Global") }}</option>
+          <option v-if="data.rows.some((x) => x.custom)" value="local">
+            {{ t("本地", "Local") }}
+          </option>
+        </select>
       </div>
+      <TransitionGroup
+        v-if="tab === 1"
+        tag="div"
+        class="grid library"
+        name="tiles"
+      >
+        <div
+          v-for="(x, i) in visible"
+          class="tile"
+          :key="x.id"
+          :data-game="x.id"
+          :style="{ '--delay': Math.min(i, 6) * 28 + 'ms' }"
+        >
+          <button
+            class="card"
+            @click="choose(x)"
+            :style="{ '--tile': x.color }"
+          >
+            <img
+              v-if="!x.video"
+              class="cover"
+              :src="x.picture"
+              alt=""
+              @error="hide(x)"
+            />
+            <img class="badge" :src="x.icon" :alt="x.name" @error="hide(x)" />
+            <div>
+              <strong>{{ x.name }}</strong>
+              <p>{{ status(x) }}</p>
+            </div>
+            <ChevronRight />
+          </button>
+          <span :class="['region', x.region]">{{ regionName(x) }}</span>
+          <select
+            class="mode"
+            :class="{ lit: x.frequent }"
+            :value="x.mode"
+            :aria-label="x.name + t('分组', ' group')"
+            :title="t('近 30 天启动 ', 'Launches in 30 days: ') + x.plays"
+            @change="
+              setGroup(x, ($event.target as HTMLSelectElement).value as Mode)
+            "
+          >
+            <option v-for="m in modes" :value="m.id">
+              {{
+                m.id === "auto"
+                  ? (x.frequent ? "★ " : "") + m.label + " · " + x.plays
+                  : m.label
+              }}
+            </option>
+          </select>
+        </div>
+        <p v-if="!visible.length" key="empty" class="no-match">
+          {{
+            group === "frequent"
+              ? t(
+                  "近 30 天内启动 3 次会自动加入常玩，也可点击主页星标固定。",
+                  "Launch 3 times in 30 days or pin from Home.",
+                )
+              : group === "quiet"
+                ? t(
+                    "在游戏卡片右上角选择「低频」，即可从快捷栏收起。",
+                    "Choose Occasional on a card to hide it from shortcuts.",
+                  )
+                : t("没有匹配的游戏", "No results")
+          }}
+        </p>
+      </TransitionGroup>
       <template v-if="tab === 2">
         <p>
           {{
@@ -569,7 +822,12 @@ onMounted(async () => {
           class="entry row"
         >
           <div class="fill">
-            <strong>{{ x.name }}</strong>
+            <strong
+              >{{ x.name }}
+              <span :class="['region', x.region]">{{
+                regionName(x)
+              }}</span></strong
+            >
             <p>
               {{ x.local && x.update ? x.local + " → " : "" }}{{ status(x) }}
               {{ x.pre ? " · " + t("可预下载 ", "Preload ") + x.pre : "" }}
@@ -604,7 +862,8 @@ onMounted(async () => {
           </button>
           <button
             v-else-if="x.official"
-            @click="call('start', { id: x.id, official: true })"
+            @click="start(x, true)"
+            :disabled="!!launching"
           >
             {{ t("官方启动器", "Launcher") }}<ArrowUpRight /></button
           ><button v-else-if="x.site" @click="call('site', { id: x.id })">
@@ -612,6 +871,10 @@ onMounted(async () => {
           ><button @click="edit(x)"><SlidersHorizontal /></button></div
       ></template>
       <template v-if="tab === 3">
+        <label class="entry row"
+          >{{ t("减少动效", "Reduce motion")
+          }}<input type="checkbox" v-model="data.reduced" @change="prefs"
+        /></label>
         <label class="entry row"
           >{{ t("界面语言", "Language")
           }}<select v-model="data.lang" @change="prefs">
@@ -658,6 +921,28 @@ onMounted(async () => {
           <span class="fill"></span
           ><button type="button" @click="picking = false"><X /></button>
         </div>
+        <div class="row servers">
+          <button
+            type="button"
+            :class="{ current: pickServer === 'cn' }"
+            @click="pickServer = 'cn'"
+          >
+            {{ t("国服", "CN") }}</button><button
+            type="button"
+            :class="{ current: pickServer === 'global' }"
+            @click="pickServer = 'global'"
+          >
+            {{ t("外服", "Global") }}
+          </button>
+        </div>
+        <p v-if="pickServer === 'global'">
+          {{
+            t(
+              "外服单独绑定本地程序，不使用国服启动器。",
+              "Global editions use separate local paths.",
+            )
+          }}
+        </p>
         <label class="find"
           ><Search /><input
             autofocus
@@ -689,7 +974,10 @@ onMounted(async () => {
             <Plus />
           </button>
         </div>
-        <p v-if="!choices.length">
+        <p v-if="catalogLoading" role="status">
+          {{ t("正在加载游戏目录…", "Loading game catalog…") }}
+        </p>
+        <p v-else-if="!choices.length">
           {{
             t(
               "没有其他匹配的游戏，可手动添加本地程序。",
@@ -714,6 +1002,24 @@ onMounted(async () => {
           </h2>
           <span class="fill"></span
           ><button type="button" @click="draft = null"><X /></button>
+        </div>
+        <div v-if="draft.id" class="row">
+          <span :class="['region', draft.region]">{{ regionName(draft) }}</span>
+          <select
+            :value="draft.mode"
+            @change="
+              setGroup(
+                draft,
+                ($event.target as HTMLSelectElement).value as Mode,
+              )
+            "
+          >
+            <option v-for="m in modes" :value="m.id">{{ m.label }}</option>
+          </select>
+          <small
+            >{{ t("近 30 天启动 ", "Launches in 30 days: ")
+            }}{{ draft.plays }}</small
+          >
         </div>
         <label
           >{{ t("游戏名称", "Game name")

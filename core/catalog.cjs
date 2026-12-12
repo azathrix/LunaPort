@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const games = require("../games.json");
+const { editions } = require("./library.cjs");
+const games = editions(require("../games.json"));
 const file = (p) =>
   !!p && !!fs.statSync(p, { throwIfNoEntry: false })?.isFile();
 const compare = (a, b) => {
@@ -16,7 +17,10 @@ function scan(roots) {
   const find = (rel) => rel && roots.map((r) => path.join(r, rel)).find(file);
   return Object.fromEntries(
     games.map((g) => {
-      let launcher = find(g.biz ? "HoYoPlay/launcher.exe" : g.launcher);
+      let launcher =
+        g.region === "global"
+          ? undefined
+          : find(g.biz ? "HoYoPlay/launcher.exe" : g.launcher);
       if (g.versioned)
         for (const root of roots) {
           const base = path.join(root, g.versioned);
@@ -46,13 +50,17 @@ function version(exe) {
   if (!/^channel=1\s*$/m.test(ini)) return;
   return ini.match(/^game_version=(\d+(?:\.\d+)+)\s*$/m)?.[1];
 }
-const api = "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/";
-async function query(endpoint) {
+async function query(endpoint, global = false) {
+  const api = global
+    ? "https://sg-hyp-api.hoyoverse.com/hyp/hyp-connect/api/"
+    : "https://hyp-api.mihoyo.com/hyp/hyp-connect/api/";
   const r = await fetch(
     api +
       endpoint +
       (endpoint.includes("?") ? "&" : "?") +
-      "launcher_id=jGHBHlcOq1&language=zh-cn",
+      (global
+        ? "launcher_id=VYTpXlbWo8&language=zh-tw"
+        : "launcher_id=jGHBHlcOq1&language=zh-cn"),
     { signal: AbortSignal.timeout(12000) },
   );
   if (!r.ok) throw Error("HTTP " + r.status);
@@ -60,10 +68,10 @@ async function query(endpoint) {
   if (data.retcode !== 0) throw Error("米哈游接口不可用");
   return data.data;
 }
-async function branches() {
+async function branches(global = false) {
   const [{ game_branches }, info] = await Promise.all([
-    query("getGameBranches"),
-    query("getAllGameBasicInfo").catch(() => null),
+    query("getGameBranches", global),
+    query("getAllGameBasicInfo", global).catch(() => null),
   ]);
   const art = Object.fromEntries(
     (info?.game_info_list || []).map((b) => [
@@ -73,13 +81,19 @@ async function branches() {
   );
   return Object.fromEntries(
     game_branches
-      .filter((b) => /^\d+(\.\d+)+$/.test(b.main?.tag))
+      .filter(
+        (b) =>
+          games.some(
+            (g) =>
+              g.biz === b.game.biz && g.region === (global ? "global" : "cn"),
+          ) && /^\d+(\.\d+)+$/.test(b.main?.tag),
+      )
       .map((b) => [
         b.game.biz,
         {
           remote: b.main.tag,
           pre: b.pre_download?.tag,
-          gameId: b.game.id,
+          gameId: global ? undefined : b.game.id,
           art: art[b.game.biz],
         },
       ]),
