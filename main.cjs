@@ -26,6 +26,10 @@ const { activity, record } = require("./core/library.cjs");
 const kuro = require("./core/kuro.cjs");
 const { Worker } = require("node:worker_threads");
 const { entrypoints } = require("./core/direct.cjs");
+const { latest } = require("./site/releases.mjs");
+const launcher = require("./core/launcher.cjs");
+let candidate,
+  updating = false;
 const smoke = !app.isPackaged && process.env.LUNAPORT_SMOKE === "1";
 const probe = process.argv.includes("--self-test");
 if (smoke || probe) {
@@ -187,6 +191,8 @@ async function snapshot() {
       ? state.last
       : rows[0]?.id || "",
     version: app.getVersion(),
+    launcherAuto: state.launcherAuto !== false,
+    startupCheck: !smoke && !probe,
   };
 }
 async function check(ids) {
@@ -434,6 +440,33 @@ async function handle(action, a = {}) {
     if (a === "close") win.close();
     return;
   }
+  if (action === "launcherCheck" || action === "launcherDownload") {
+    if (updating) throw Error("Update in progress");
+    updating = true;
+    try {
+      const request = (url, options) => net.fetch(url, options);
+      if (action === "launcherCheck") {
+        candidate = null;
+        candidate = await latest(request, app.getVersion());
+        return candidate?.version || "";
+      }
+      if (!candidate || candidate.version !== a.version)
+        throw Error("Check again");
+      const dest = await launcher.download(
+        candidate,
+        app.getPath("downloads"),
+        request,
+        (percent) => send("launcherProgress", percent),
+      );
+      shell.showItemInFolder(dest);
+      return "saved";
+    } catch (err) {
+      if (err.code === "EEXIST") return "exists";
+      throw err;
+    } finally {
+      updating = false;
+    }
+  }
   if (action === "load") return snapshot();
   if (action === "check") return check(a.ids);
   if (action === "scan") {
@@ -452,6 +485,7 @@ async function handle(action, a = {}) {
     state.reduced = !!a.reduced;
     state.managed = !!a.managed;
     state.auto = !!a.auto;
+    state.launcherAuto = !!a.launcherAuto;
     state.lang = a.lang === "en" ? "en" : "zh";
     state.art = !!a.art;
     write();

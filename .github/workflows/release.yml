@@ -1,0 +1,39 @@
+name: Publish LunaPort
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - name: Verify tag
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -cne "v$version" -or $version -notmatch '^\d+\.\d+\.\d+(-rc\.\d+)?$') { throw "Version mismatch" }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx --no-install electron-builder --win portable --x64 --publish never
+      - name: Verify and publish portable build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $exe = "LunaPort-$($tag.Substring(1))-x64.exe"
+          Set-Location release
+          $p = Start-Process -FilePath (Resolve-Path $exe).Path -ArgumentList '--self-test' -PassThru -WindowStyle Hidden
+          if (!$p.WaitForExit(90000) -or $p.ExitCode -ne 0) { throw "Portable self-test failed" }
+          "$((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())  $exe" | Set-Content SHA256SUMS.txt -Encoding ascii
+          $flags = @()
+          if ($tag.Contains('-rc.')) { $flags += '--prerelease' }
+          gh release create $tag $exe SHA256SUMS.txt --verify-tag --title "LunaPort $tag" --generate-notes @flags

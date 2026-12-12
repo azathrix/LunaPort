@@ -78,6 +78,8 @@ type State = {
   art: boolean;
   lang: string;
   version: string;
+  launcherAuto: boolean;
+  startupCheck?: boolean;
   errors?: string[];
 };
 import { resolveArt, resetArt } from "./art";
@@ -112,6 +114,7 @@ const data = ref<State>({
   lang: "zh",
   last: "",
   version: "",
+  launcherAuto: true,
 });
 const tab = ref(0),
   selected = ref(""),
@@ -455,6 +458,7 @@ async function prefs() {
     reduced: data.value.reduced,
     managed: data.value.managed,
     auto: data.value.auto,
+    launcherAuto: data.value.launcherAuto,
     lang: data.value.lang,
     art: data.value.art,
   });
@@ -482,7 +486,47 @@ watch(
   },
 );
 watch([tab, wallpaper, () => data.value.reduced], syncVideo, { flush: "post" });
+const newer = ref(""),
+  updateStatus = ref(""),
+  updateBusy = ref(false);
+let offLauncher: (() => void) | undefined;
+async function launcherUpdate(download = false) {
+  if (updateBusy.value) return;
+  updateBusy.value = true;
+  updateStatus.value = download
+    ? t("正在下载…", "Downloading…")
+    : t("正在检查…", "Checking…");
+  try {
+    if (download) {
+      const result = await api.call("launcherDownload", {
+        version: newer.value,
+      });
+      updateStatus.value =
+        result === "saved"
+          ? t(
+              "已校验并保存到下载目录。退出月港后打开新版。",
+              "Verified in Downloads. Quit LunaPort and open the new EXE.",
+            )
+          : t(
+              "下载目录已有同名文件，请移走后重试。",
+              "File exists in Downloads. Move it and retry.",
+            );
+    } else {
+      newer.value = await api.call("launcherCheck");
+      updateStatus.value = newer.value
+        ? t("发现新版本", "Update available")
+        : t("暂无新版本", "No updates available");
+    }
+  } catch {
+    updateStatus.value = download
+      ? t("下载或校验失败，请重试", "Download or verification failed")
+      : t("无法检查版本，请稍后重试", "Check failed. Retry later.");
+  } finally {
+    updateBusy.value = false;
+  }
+}
 onUnmounted(() => {
+  offLauncher?.();
   clearTimeout(timer);
   document.removeEventListener("visibilitychange", syncVideo);
 });
@@ -498,6 +542,10 @@ onMounted(async () => {
   loaded.value = true;
   document.title = "LunaPort v" + data.value.version;
   api.ready(catalogCount);
+  offLauncher = api.launcherProgress((p: number) => {
+    updateStatus.value = t("下载并校验 ", "Verifying download ") + p + "%";
+  });
+  if (data.value.launcherAuto && data.value.startupCheck) void launcherUpdate();
   if (data.value.auto) void check(true);
 });
 </script>
@@ -557,7 +605,11 @@ onMounted(async () => {
         </button>
       </nav>
       <button :title="t('设置', 'Settings')" @click="tab = 3">
-        <Settings /></button
+        <Settings /><b
+          v-if="newer"
+          class="release-dot"
+          :title="'v' + newer"
+        ></b></button
       ><i /> <button @click="call('window', 'min')"><Minus /></button
       ><button @click="call('window', 'max')"><Square :size="14" /></button
       ><button class="close" @click="call('window', 'close')"><X /></button>
@@ -934,6 +986,34 @@ onMounted(async () => {
             <option value="en">English</option>
           </select></label
         >
+        <label class="entry row"
+          >{{ t("启动时检查月港更新", "Check LunaPort on startup") }}
+          <input type="checkbox" v-model="data.launcherAuto" @change="prefs" />
+        </label>
+        <div class="entry row">
+          <div>
+            LunaPort v{{ data.version }}
+            <strong v-if="newer"> → v{{ newer }}</strong>
+            <p role="status">
+              {{
+                updateStatus ||
+                t("从 GitHub 获取便携版", "Portable releases from GitHub")
+              }}
+            </p>
+          </div>
+          <div class="row">
+            <button :disabled="updateBusy" @click="launcherUpdate()">
+              {{ t("检查更新", "Check now") }}
+            </button>
+            <button
+              v-if="newer"
+              :disabled="updateBusy"
+              @click="launcherUpdate(true)"
+            >
+              {{ t("下载新版", "Download") }}
+            </button>
+          </div>
+        </div>
         <label class="entry row"
           >{{ t("启动时检查游戏更新", "Check for updates on startup")
           }}<input type="checkbox" v-model="data.auto" @change="prefs"

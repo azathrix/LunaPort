@@ -131,6 +131,14 @@ article button {
   background: none;
   padding: 10px;
 }
+.release-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffda87;
+  align-self: flex-start;
+  margin-left: -5px;
+}
 header i {
   height: 16px;
   width: 1px;
