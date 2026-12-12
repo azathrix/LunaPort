@@ -13,8 +13,27 @@ const compare = (a, b) => {
   }
   return 0;
 };
+function versionedExe(base, name) {
+  try {
+    return fs
+      .readdirSync(base, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && /^\d+(\.\d+){2,}$/.test(d.name))
+      .map((d) => d.name)
+      .sort(compare)
+      .reverse()
+      .map((v) => path.join(base, v, name))
+      .find(file);
+  } catch (e) {
+    if (!["ENOENT", "EACCES", "EPERM", "ENOTDIR"].includes(e.code)) throw e;
+  }
+}
+
 function scan(roots) {
   const find = (rel) => rel && roots.map((r) => path.join(r, rel)).find(file);
+  const installed = (exe, launcher) => ({
+    exe,
+    launcher: file(launcher) ? launcher : undefined,
+  });
   return Object.fromEntries(
     games.map((g) => {
       let launcher =
@@ -23,21 +42,35 @@ function scan(roots) {
           : find(g.biz ? "HoYoPlay/launcher.exe" : g.launcher);
       if (g.versioned)
         for (const root of roots) {
-          const base = path.join(root, g.versioned);
-          if (!fs.existsSync(base)) continue;
-          try {
-            launcher = fs
-              .readdirSync(base)
-              .filter((v) => /^\d+(\.\d+){2,3}$/.test(v))
-              .sort(compare)
-              .reverse()
-              .map((v) => path.join(base, v, "launcher.exe"))
-              .find(file);
-            if (launcher) break;
-          } catch (e) {
-            if (!["EACCES", "EPERM", "ENOTDIR"].includes(e.code)) throw e;
+          launcher = versionedExe(path.join(root, g.versioned), "launcher.exe");
+          if (launcher) break;
+        }
+      if (g.id === "yysls") {
+        for (const root of roots) {
+          const base = path.join(root, "yysls");
+          for (const edition of ["yysls_medium", "yysls_fast"]) {
+            for (const bin of ["Win64r", "Win64rh"]) {
+              const exe = path.join(
+                base,
+                edition,
+                "Engine/Binaries",
+                bin,
+                "yysls.exe",
+              );
+              if (file(exe))
+                return [g.id, installed(exe, path.join(base, "launcher.exe"))];
+            }
           }
         }
+      }
+      if (g.id === "nikki" || g.id === "calabiyau") {
+        for (const root of roots) {
+          const exe = path.join(root, g.exe);
+          if (file(exe) && (!g.marker || file(path.join(root, g.marker))))
+            return [g.id, installed(exe, path.join(root, g.launcher))];
+        }
+        return [g.id, { launcher }];
+      }
       return [g.id, { exe: find(g.exe), launcher, marker: find(g.marker) }];
     }),
   );
@@ -121,6 +154,7 @@ function library(state, locations) {
   });
 }
 module.exports = {
+  versionedExe,
   query,
   library,
   games,

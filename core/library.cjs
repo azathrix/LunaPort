@@ -10,6 +10,9 @@ const globalSites = {
   azur: "https://azurpromilia.com/",
   silver: "https://silverpalace.elementagames.com/",
   nte: "https://nte.perfectworld.com/",
+  nikki: "https://infinitynikki.infoldgames.com/",
+  yysls: "https://www.wherewindsmeetgame.com/",
+  calabiyau: "https://www.strinova.com/en-US/download",
 };
 function editions(catalog) {
   const entries = catalog.map((g) => ({ ...g, region: "cn" }));

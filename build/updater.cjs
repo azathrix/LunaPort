@@ -18,12 +18,15 @@ function compile(directory, name, references = []) {
       ),
       "/out:" + path.join(directory, "LunaPort" + name + ".exe"),
       path.join(__dirname, name + ".cs"),
+      ...(name === "LaunchAssist"
+        ? [path.join(__dirname, "EndfieldButton.cs")]
+        : []),
     ],
     { windowsHide: true, stdio: "inherit" },
   );
 }
-function nteAssist(directory) {
-  compile(directory, "NteAssist", [
+function launchAssist(directory) {
+  compile(directory, "LaunchAssist", [
     "UIAutomationClient",
     "UIAutomationTypes",
     "WindowsBase",
@@ -33,6 +36,6 @@ module.exports = ({ appOutDir, electronPlatformName }) => {
   if (electronPlatformName !== "win32") return;
   const directory = path.join(appOutDir, "resources");
   compile(directory, "Updater");
-  nteAssist(directory);
+  launchAssist(directory);
 };
-module.exports.nteAssist = nteAssist;
+module.exports.launchAssist = launchAssist;

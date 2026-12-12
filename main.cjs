@@ -29,7 +29,8 @@ const { url, install, manifest } = require("./core/update.cjs");
 const { managedRoot, validateRemoval, detach } = require("./core/manage.cjs");
 const { activity, record } = require("./core/library.cjs");
 const kuro = require("./core/kuro.cjs");
-const nte = require("./core/nte.cjs");
+const helper = require("./core/assist.cjs");
+const launch = require("./core/launch.cjs");
 const { Worker } = require("node:worker_threads");
 const { entrypoints } = require("./core/direct.cjs");
 const { normalize, network } = require("./core/network.cjs");
@@ -103,11 +104,11 @@ let state = {
   remote = {},
   media = new Map();
 const uninstalling = new Set();
-let assisting = false;
+let assisting;
 const assistDir = app.isPackaged
   ? process.resourcesPath
   : path.join(__dirname, "work");
-const assistExe = path.join(assistDir, "LunaPortNteAssist.exe");
+const assistExe = path.join(assistDir, "LunaPortLaunchAssist.exe");
 const icons = new Map(),
   jobs = new Map(),
   polls = new Map();
@@ -178,6 +179,8 @@ function game(id) {
   const found = locations[id] || {};
   const exe = binding.exe || found.exe,
     launcher = binding.launcher || found.launcher;
+  const launchInfo = { id, exe, launcher, source: binding.source };
+  const canAssist = !!helper.target(launchInfo);
   const local = !file(exe)
     ? undefined
     : binding.directRoot
@@ -195,7 +198,10 @@ function game(id) {
     ...binding,
     exe,
     launcher,
-    canAssist: !!nte.target({ id, exe, launcher, source: binding.source }),
+    canAssist,
+    launcherOnly:
+      !(canAssist && binding.assist) &&
+      file(launch.officialEntry(launchInfo)?.exe),
     local,
     ...info,
     local: actual,
@@ -343,7 +349,7 @@ async function check(ids) {
 }
 function busy(id) {
   return (
-    (id === "nte" && assisting) ||
+    id === assisting ||
     uninstalling.has(id) ||
     !!jobs.get(id)?.controller ||
     ["queued", "running", "paused"].includes(jobs.get(id)?.view.status)
@@ -671,18 +677,16 @@ async function handle(action, a = {}) {
     }
     if (!b.name) throw Error("请填写游戏名称");
     for (const p of [b.exe, b.launcher]) if (p) assertExe(p);
-    if (id === "nte" && a.assist === true) {
+    if (a.assist === true) {
       if (
-        !nte.target({
+        !helper.target({
           id,
           exe: b.exe || locations[id]?.exe,
           launcher: b.launcher || locations[id]?.launcher,
           source: text(a.source),
         })
       )
-        throw Error(
-          "托管启动需要完整的异环国服目录，请选择根目录的 NTELauncher.exe",
-        );
+        throw Error("请检查国服游戏和官方启动器是否在同一标准安装目录中");
       b.assist = true;
     }
     if (
@@ -743,6 +747,7 @@ async function handle(action, a = {}) {
     case "locate": {
       if (busy(id)) throw Error("请先完成或取消下载");
       const expected =
+        (id === "nikki" ? "launcher.exe" : "") ||
         entrypoints[id] ||
         (games.find((x) => x.id === id)?.exe || "").split("/").pop();
       const result = await dialog.showOpenDialog(win, {
@@ -851,38 +856,40 @@ async function handle(action, a = {}) {
       if (!g.ready && !g.official) throw Error("请先定位游戏");
       return shell.showItemInFolder(g.ready ? g.exe : g.launcher);
     case "start": {
-      if (id === "nte" && assisting) throw Error("异环正在启动");
+      if (assisting) throw Error("游戏正在托管启动，请稍候");
       if (busy(id)) throw Error("请先完成或取消更新");
-      const assist = !a.official && id === "nte" && g.assist;
-      const p = a.official ? g.launcher : assist ? nte.target(g) : g.exe;
+      const assist = !a.official && g.assist && g.canAssist;
+      const plan = !a.official && launch.plan(g);
+      const p = a.official
+        ? g.launcher
+        : assist
+          ? helper.target(g)
+          : plan?.exe || g.exe;
       assertExe(p);
       if (assist) {
-        assisting = true;
+        assisting = id;
         try {
           if (!app.isPackaged) {
             fs.mkdirSync(assistDir, { recursive: true });
-            require("./build/updater.cjs").nteAssist(assistDir);
+            require("./build/updater.cjs").launchAssist(assistDir);
           }
-          const result = await nte.start(g, assistExe, (exe) =>
-            shell.openPath(exe),
+          const result = await helper.start(g, assistExe, (exe) =>
+            id === "endfield" ? launch.execute(plan) : shell.openPath(exe),
           );
           if (result !== "started") return { assistStatus: result };
         } finally {
-          assisting = false;
+          assisting = undefined;
         }
+      } else if (plan) {
+        await launch.execute(plan);
+        if (plan.official) return true;
       } else if (!a.official && (id === "wuwa" || id === "wuwa-global")) {
         await kuro.launch(p);
       } else {
         const error = await shell.openPath(p);
         if (error) throw Error(error);
       }
-      if (
-        a.official ||
-        (id === "nte" &&
-          !assist &&
-          /^NTELauncher\.exe$/i.test(path.basename(p)))
-      )
-        return true;
+      if (a.official) return true;
       const usage = record(state, id, "launch");
       write();
       if (state.trayOnLaunch !== false) hideToTray();

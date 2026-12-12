@@ -65,6 +65,7 @@ type Game = {
   official: boolean;
   assist?: boolean;
   canAssist?: boolean;
+  launcherOnly?: boolean;
   local?: string;
   remote?: string;
   update?: boolean;
@@ -443,10 +444,11 @@ function drop(e: DragEvent) {
   else notify(t("请拖入 EXE 文件", "Drop an EXE file"));
 }
 function assisted(x: Game) {
-  return x.id === "nte" && x.canAssist && x.assist;
+  return x.canAssist && x.assist;
 }
 function status(x: Game) {
   if (assisted(x)) return t("官方启动器托管", "Assisted launch");
+  if (x.launcherOnly) return t("通过官方启动器启动", "Official launcher");
   if (!x.ready && (x.direct || x.source)) return t("未安装", "Not installed");
 
   if (x.update) return t("可更新至 ", "Update to ") + x.remote;
@@ -489,6 +491,7 @@ async function downloadGame(x: Game) {
 }
 function label(x: Game) {
   if ((x.direct || x.source) && (!x.ready || x.update)) return installLabel(x);
+  if (x.launcherOnly) return t("打开启动器", "Open launcher");
   if (x.ready || assisted(x)) return t("开始游戏", "Play");
   return t("定位游戏", "Locate game");
 }
@@ -500,18 +503,18 @@ async function start(x: Game, official: boolean) {
     if (result) {
       if (result.assistStatus) {
         const hints: Record<string, string> = {
-          running: t("异环已在运行", "NTE is already running"),
+          running: t("游戏已在运行", "Game is already running"),
           cancelled: t(
             "已取消托管，请在官方启动器中继续",
             "Cancelled. Continue in the official launcher.",
           ),
           timeout: t(
-            "未检测到游戏启动，请查看异环启动器",
-            "Game not detected. Check the NTE launcher.",
+            "未检测到游戏启动，请查看官方启动器",
+            "Game not detected. Check the official launcher.",
           ),
           manual: t(
-            "请在异环启动器中继续登录、更新或启动",
-            "Continue login, update or launch in the NTE launcher.",
+            "请在官方启动器中继续登录、更新或启动",
+            "Continue login, update or launch in the official launcher.",
           ),
         };
         notify(hints[result.assistStatus] || hints.manual);
@@ -534,7 +537,7 @@ async function run(x: Game) {
     return;
   }
   if ((x.direct || x.source) && (!x.ready || x.update)) return downloadGame(x);
-  if (x.ready || assisted(x)) return start(x, false);
+  if (x.ready || assisted(x) || x.launcherOnly) return start(x, false);
   return locate(x);
 }
 async function prefs() {
@@ -996,7 +999,7 @@ onMounted(async () => {
           >
             <FolderOpen /></button
           ><button
-            v-if="g.official"
+            v-if="g.official && !g.launcherOnly"
             @click="start(g, true)"
             :disabled="!!launching"
           >
@@ -1039,6 +1042,12 @@ onMounted(async () => {
           />{{ launching === g.id ? t("正在启动", "Launching") : label(g) }}
         </button>
         <small v-if="homeJob">{{ homeJob.detail }}</small>
+        <small v-else-if="g.launcherOnly && g.canAssist">{{
+          t(
+            "可在游戏设置中开启托管启动",
+            "Enable assisted launch in game settings",
+          )
+        }}</small>
         <small v-else-if="assisted(g)">{{
           t("托管启动 · 实验性", "Assisted launch · Beta")
         }}</small>
@@ -1561,7 +1570,7 @@ onMounted(async () => {
         ></label>
         <template
           v-if="
-            draft.id === 'nte' &&
+            (draft.id === 'nte' || draft.id === 'endfield') &&
             (draft.canAssist || draft.assist || draft.launcher || draft.exe)
           "
         >

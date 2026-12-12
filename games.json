@@ -146,5 +146,51 @@
       "icon": "https://img-tc.tapimg.com/market/images/ec0bd50c4a0bafa60cde8d0f3775ee84.png/_tap_appicon.jpg",
       "art": "https://img-tc.tapimg.com/market/images/b39192bc28a72bc56f28fe78a2286389.png/_tap_banner.jpg"
     }
+  },
+  {
+    "id": "nikki",
+    "name": "无限暖暖",
+    "en": "INFINITY NIKKI",
+    "brand": "叠纸游戏",
+    "site": "https://infinitynikki.nuanpaper.com/",
+    "exe": "InfinityNikki Launcher/InfinityNikki/X6Game/Binaries/Win64/X6Game-Win64-Shipping.exe",
+    "launcher": "InfinityNikki Launcher/launcher.exe",
+    "color": "#f9bdd6",
+    "visual": {
+      "tap": 247283,
+      "icon": "https://img-tc.tapimg.com/market/images/d0d14e67a6057b1d02cdb4a82cf6ff1b.jpg/_tap_appicon.jpg",
+      "art": "https://img-tc.tapimg.com/market/images/c751c93a4ec7220b6c4edd03642d56e8.png/_tap_banner.jpg"
+    }
+  },
+  {
+    "id": "yysls",
+    "name": "燕云十六声",
+    "en": "WHERE WINDS MEET",
+    "brand": "网易游戏",
+    "site": "https://www.yysls.cn/",
+    "exe": "yysls/yysls_medium/Engine/Binaries/Win64r/yysls.exe",
+    "launcher": "yysls/launcher.exe",
+    "color": "#ebd4a5",
+    "visual": {
+      "tap": 239372,
+      "icon": "https://img-tc.tapimg.com/market/images/515c6583cd5cb05f2f343e8b581df575.png/_tap_appicon.jpg",
+      "art": "https://img-tc.tapimg.com/market/images/9bf73305d4d27271a85509a725cd7037.png/_tap_banner.jpg"
+    }
+  },
+  {
+    "id": "calabiyau",
+    "name": "卡拉彼丘",
+    "en": "STRINOVA",
+    "brand": "创梦天地",
+    "site": "https://klbq.idreamsky.com/",
+    "exe": "Calabiyau/CalabiYau.exe",
+    "launcher": "Calabiyau/CalabiYau.exe",
+    "color": "#b1e2ff",
+    "visual": {
+      "tap": 712207,
+      "icon": "https://img-tc.tapimg.com/market/images/64b3fb5a62996622ab44cdffcb1f5e58.png/_tap_appicon.jpg",
+      "art": "https://img-tc.tapimg.com/market/images/533ec2455b5acadfd069dbc555cb6a52.jpg/_tap_banner.jpg"
+    },
+    "marker": "Calabiyau/Calabiyau/CalabiyauGame/Calabiyau.exe"
   }
 ]

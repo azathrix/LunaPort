@@ -142,8 +142,8 @@ test("鸣潮直启只传本机当前版本的资源档位，旧包和空目录�
     assert.match(ps, /powershell\.exe$/i);
     assert.ok(!args.join(" ").includes(exe));
     assert.equal(options.windowsHide, true);
-    assert.equal(options.env.LUNAPORT_WUWA_EXE, exe);
-    launched.push(options.env.LUNAPORT_WUWA_ARGS);
+    assert.equal(options.env.LUNAPORT_GAME_EXE, exe);
+    launched.push(options.env.LUNAPORT_GAME_ARGS);
   };
   await kuro.launch(exe, run);
   put("Client/Content/SD/test.pak");

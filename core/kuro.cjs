@@ -1,8 +1,7 @@
 const path = require("node:path");
 const fs = require("node:fs");
 const { createHash } = require("node:crypto");
-const { promisify } = require("node:util");
-const execFile = promisify(require("node:child_process").execFile);
+const { execute } = require("./launch.cjs");
 const { compare, file } = require("./catalog.cjs");
 const endpoint =
   "https://prod-volcdn-gamestarter.kurogame.xyz/launcher/game/10003_oLNgHF1CESo51DGHN2odtp40e3oI1HfZ/G152/official/index.json";
@@ -85,38 +84,10 @@ function resourceQuality(root) {
   return available[0].quality;
 }
 
-async function launch(exe, run = execFile) {
+async function launch(exe, run) {
   if (path.basename(exe).toLowerCase() !== "wuthering waves.exe")
     throw Error("请在游戏设置中定位鸣潮根目录的 Wuthering Waves.exe");
   const quality = resourceQuality(path.dirname(exe));
-  // 入口要求 Windows 提权。用 ShellExecute 传参，路径只作为数据传递。
-  const ps = path.win32.join(
-    process.env.SystemRoot || "C:\\Windows",
-    "System32/WindowsPowerShell/v1.0/powershell.exe",
-  );
-  const command = [
-    "$ErrorActionPreference = 'Stop'",
-    "$p = New-Object System.Diagnostics.ProcessStartInfo",
-    "$p.UseShellExecute = $true",
-    "$p.FileName = $env:LUNAPORT_WUWA_EXE",
-    "$p.WorkingDirectory = [IO.Path]::GetDirectoryName($p.FileName)",
-    "$p.Arguments = $env:LUNAPORT_WUWA_ARGS",
-    "[void][Diagnostics.Process]::Start($p)",
-  ].join("; ");
-  try {
-    await run(ps, ["-NoProfile", "-NonInteractive", "-Command", command], {
-      windowsHide: true,
-      env: {
-        ...process.env,
-        LUNAPORT_WUWA_EXE: exe,
-        LUNAPORT_WUWA_ARGS: "-krqlv=" + quality,
-      },
-    });
-  } catch (err) {
-    throw Error(
-      "鸣潮启动失败，请检查游戏路径和 Windows 权限（" + err.code + "）",
-      { cause: err },
-    );
-  }
+  await execute({ exe, args: "-krqlv=" + quality }, run);
 }
 module.exports = { current, installed, endpoint, resourceIndex, launch };

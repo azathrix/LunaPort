@@ -10,7 +10,7 @@ using System.Windows.Automation;
 
 // This helper never launches a supplied executable. Only the official CN
 // launcher window can receive the single Play click.
-internal static class NteAssist
+internal static class LaunchAssist
 {
     const int Manual = 2, AlreadyRunning = 3, Cancelled = 4, NotStarted = 5;
     const int MinimizeInactive = 7, Restore = 9;
@@ -72,10 +72,20 @@ internal static class NteAssist
         return Owned(window, id) && IsWindowVisible(window) && IsWindowEnabled(window) && !IsIconic(window);
     }
 
-    static bool Click(Process launcher, Process parent, string game)
+    static bool Click(Process launcher, Process parent, string game, bool endfield)
     {
         var window = launcher.MainWindowHandle;
-        if (!Ready(window, launcher.Id) || launcher.MainWindowTitle != "异环启动器") return false;
+        if (!Ready(window, launcher.Id)) return false;
+        if (endfield) {
+            int owner;
+            uint thread = GetWindowThreadProcessId(window, out owner);
+            var point = EndfieldButton.Locate(launcher, window, thread, game);
+            if (point == IntPtr.Zero) return false;
+            return Press(window, launcher, parent, game, point, delegate {
+                return EndfieldButton.Locate(launcher, window, thread, game) == point;
+            });
+        }
+        if (launcher.MainWindowTitle != "异环启动器") return false;
         var root = AutomationElement.FromHandle(window);
         var buttons = root.FindAll(TreeScope.Descendants, new AndCondition(
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
@@ -92,27 +102,45 @@ internal static class NteAssist
         var pt = new Point { x = (int)(rect.Left + rect.Width / 2), y = (int)(rect.Top + rect.Height / 2) };
         if (!ScreenToClient(window, ref pt) || pt.x < 0 || pt.y < 0 || pt.x > 32767 || pt.y > 32767) return false;
         var position = new IntPtr((pt.y << 16) | pt.x);
+        return Press(window, launcher, parent, game, position, delegate {
+            return button.Current.Name == "开始游戏" && button.Current.IsEnabled && !button.Current.IsOffscreen &&
+                button.Current.BoundingRectangle == rect;
+        });
+    }
+
+    static bool Press(IntPtr window, Process launcher, Process parent, string game, IntPtr position, Func<bool> verify)
+    {
         if (!PostMessage(window, MouseMove, IntPtr.Zero, position)) return false;
-        Thread.Sleep(80);
+        Thread.Sleep(150);
         if (parent.HasExited || launcher.HasExited || !Ready(window, launcher.Id) || Playing(game) ||
-            button.Current.Name != "开始游戏" || !button.Current.IsEnabled || button.Current.IsOffscreen ||
-            button.Current.BoundingRectangle != rect) return false;
+            !verify() || !Ready(window, launcher.Id)) return false;
         if (!PostMessage(window, LeftDown, new IntPtr(1), position)) return false;
         Thread.Sleep(60);
         if (Owned(window, launcher.Id)) PostMessage(window, LeftUp, IntPtr.Zero, position);
         return true;
     }
 
-    static int WaitForGame(IntPtr window, int id, string game)
+    static int WaitForGame(IntPtr window, int id, string game, bool endfield)
     {
         Thread.Sleep(500);
         bool minimized = Ready(window, id) && ShowWindowAsync(window, MinimizeInactive);
         try {
             var timer = Stopwatch.StartNew();
-            while (timer.ElapsedMilliseconds < 30000) {
+            while (timer.ElapsedMilliseconds < (endfield ? 60000 : 30000)) {
                 using (var process = Find(game)) {
                     if (process != null) {
-                        if (process.WaitForExit(3000)) return NotStarted;
+                        // The launcher may show itself again after the splash screen.
+                        // Wait for the actual Endfield window, not just a bootstrap PID.
+                        if (endfield) {
+                            if (process.MainWindowTitle != "Endfield") {
+                                Thread.Sleep(350);
+                                continue;
+                            }
+                            if (process.WaitForExit(3500)) return NotStarted;
+                            process.Refresh();
+                            if (process.MainWindowTitle != "Endfield") return Manual;
+                            if (Ready(window, id)) ShowWindowAsync(window, MinimizeInactive);
+                        } else if (process.WaitForExit(3000)) return NotStarted;
                         minimized = false;
                         return 0;
                     }
@@ -126,11 +154,12 @@ internal static class NteAssist
         }
     }
 
-    static int Run(string path, Process parent)
+    static int Run(string path, Process parent, string id)
     {
+        bool endfield = id == "endfield";
         var root = Path.GetDirectoryName(path);
-        var game = Path.Combine(root, @"Client\WindowsNoEditor\HT\Binaries\Win64\HTGame.exe");
-        var target = Path.Combine(root, @"NTELauncher\NTEGame.exe");
+        var game = Path.Combine(root, endfield ? @"games\Endfield Game\Endfield.exe" : @"Client\WindowsNoEditor\HT\Binaries\Win64\HTGame.exe");
+        var target = endfield ? EndfieldButton.Runtime(root) : Path.Combine(root, @"NTELauncher\NTEGame.exe");
         if (!File.Exists(game) || !File.Exists(target)) return Manual;
         SetThreadDpiAwarenessContext(new IntPtr(-4));
         var timer = Stopwatch.StartNew();
@@ -148,7 +177,7 @@ internal static class NteAssist
                             return Manual;
                         using (var self = Process.GetCurrentProcess())
                         using (var elevated = Process.Start(new ProcessStartInfo(
-                            self.MainModule.FileName, "\"" + path + "\" " + self.Id) {
+                            self.MainModule.FileName, "\"" + path + "\" " + self.Id + " " + id) {
                             UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden
                         })) {
                             while (!elevated.WaitForExit(300))
@@ -157,7 +186,7 @@ internal static class NteAssist
                         }
                     }
                     var window = launcher.MainWindowHandle;
-                    if (Click(launcher, parent, game)) return WaitForGame(window, launcher.Id, game);
+                    if (Click(launcher, parent, game, endfield)) return WaitForGame(window, launcher.Id, game, endfield);
                 }
             }
             Thread.Sleep(450);
@@ -169,11 +198,13 @@ internal static class NteAssist
     {
         try {
             int pid;
-            if (args.Length != 2 || !Int32.TryParse(args[1], out pid)) return Manual;
+            if (args.Length != 3 || !Int32.TryParse(args[1], out pid) ||
+                (args[2] != "endfield" && args[2] != "nte")) return Manual;
             var path = Path.GetFullPath(args[0]);
-            if (!String.Equals(Path.GetFileName(path), "NTELauncher.exe", StringComparison.OrdinalIgnoreCase) ||
+            var entry = args[2] == "endfield" ? "Launcher.exe" : "NTELauncher.exe";
+            if (!String.Equals(Path.GetFileName(path), entry, StringComparison.OrdinalIgnoreCase) ||
                 !File.Exists(path) || path.StartsWith(@"\\")) return Manual;
-            using (var parent = Process.GetProcessById(pid)) return Run(path, parent);
+            using (var parent = Process.GetProcessById(pid)) return Run(path, parent, args[2]);
         } catch (Win32Exception error) { return error.NativeErrorCode == 1223 ? Cancelled : Manual; }
         catch (Exception) { return Manual; }
     }
