@@ -76,6 +76,8 @@ git push --atomic origin main v1.0.0-rc.4
 
 GitHub Actions 在 Windows 上测试、构建、自检并发布 EXE 和 SHA256SUMS.txt。带 -rc.N 的标签自动标记为预览版。官网和客户端会从同一仓库读取发行记录，无需修改下载链接。
 
+如果标签已存在但发布失败，可在 Actions → Publish LunaPort → Run workflow 输入原标签重试。也可将已有版本标签写入 .github/release-retry.txt 并推送到 main。重试始终检出标签对应的源码，不覆盖已发布的版本。
+
 官网源文件位于 site/，GitHub Pages 从 gh-pages 分支根目录发布。修改页面后可在独立检出目录中用 site/ 内容更新该分支，包含 .nojekyll。
 
 ## 给自己的游戏接入更新
