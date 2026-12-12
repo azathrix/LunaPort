@@ -1,0 +1,99 @@
+[
+  {
+    "id": "genshin",
+    "name": "原神",
+    "en": "GENSHIN IMPACT",
+    "brand": "米哈游",
+    "biz": "hk4e_cn",
+    "site": "https://ys.mihoyo.com/",
+    "exe": "Genshin Impact Game/YuanShen.exe",
+    "color": "#ffe0a1"
+  },
+  {
+    "id": "rail",
+    "name": "崩坏：星穹铁道",
+    "en": "HONKAI • STAR RAIL",
+    "brand": "米哈游",
+    "biz": "hkrpg_cn",
+    "site": "https://sr.mihoyo.com/",
+    "exe": "Star Rail Game/StarRail.exe",
+    "color": "#bfcaff"
+  },
+  {
+    "id": "zzz",
+    "name": "绝区零",
+    "en": "ZENLESS ZONE ZERO",
+    "brand": "米哈游",
+    "biz": "nap_cn",
+    "site": "https://zzz.mihoyo.com/",
+    "exe": "ZenlessZoneZero Game/ZenlessZoneZero.exe",
+    "color": "#e2ff68"
+  },
+  {
+    "id": "hi3",
+    "name": "崩坏3",
+    "en": "HONKAI IMPACT 3RD",
+    "brand": "米哈游",
+    "biz": "bh3_cn",
+    "site": "https://bh3.com/",
+    "exe": "Honkai Impact 3rd Game/BH3.exe",
+    "color": "#91dcff"
+  },
+  {
+    "id": "wuwa",
+    "name": "鸣潮",
+    "en": "WUTHERING WAVES",
+    "brand": "库洛游戏",
+    "site": "https://mc.kurogames.com/",
+    "exe": "Wuthering Waves Game/Wuthering Waves.exe",
+    "launcher": "Wuthering Waves/launcher.exe",
+    "color": "#ffdb91"
+  },
+  {
+    "id": "pgr",
+    "name": "战双帕弥什",
+    "en": "PUNISHING • GRAY RAVEN",
+    "brand": "库洛游戏",
+    "site": "https://pns.kurogame.com/",
+    "exe": "Punishing Gray Raven/PGR.exe",
+    "color": "#ff9f9c"
+  },
+  {
+    "id": "endfield",
+    "name": "明日方舟：终末地",
+    "en": "ARKNIGHTS ENDFIELD",
+    "brand": "鹰角网络",
+    "site": "https://endfield.hypergryph.com/",
+    "exe": "Hypergryph Launcher/games/Endfield Game/Endfield.exe",
+    "launcher": "Hypergryph Launcher/Launcher.exe",
+    "color": "#f5f750"
+  },
+  {
+    "id": "azur",
+    "name": "蓝色星原：旅谣",
+    "en": "AZUR PROMILIA",
+    "brand": "蛮啾网络",
+    "site": "https://azurpromilia.manjuu.com/",
+    "exe": "AzurPromilia/AzurPromilia_Game/AzurPromilia.exe",
+    "versioned": "AzurPromilia",
+    "color": "#92edff"
+  },
+  {
+    "id": "silver",
+    "name": "白银之城",
+    "en": "SILVER PALACE",
+    "brand": "乐元素",
+    "site": "https://silverpalace.cn/",
+    "exe": "SilverPalace/SilverPalace.exe",
+    "color": "#ffd4cb"
+  },
+  {
+    "id": "nte",
+    "name": "异环",
+    "en": "NEVERNESS TO EVERNESS",
+    "brand": "完美世界",
+    "site": "https://yh.wanmei.com/",
+    "launcher": "Neverness To Everness/NTELauncher.exe",
+    "color": "#e4b8ff"
+  }
+]

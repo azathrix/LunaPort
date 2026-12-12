@@ -1,0 +1,494 @@
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  dialog,
+  shell,
+  protocol,
+  net,
+} = require("electron");
+const fs = require("node:fs");
+const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+const { randomUUID } = require("node:crypto");
+const {
+  games,
+  file,
+  scan,
+  version,
+  branches,
+  news,
+  compare,
+} = require("./core/catalog.cjs");
+const { url, install, manifest } = require("./core/update.cjs");
+const kuro = require("./core/kuro.cjs");
+const smoke = !app.isPackaged && process.env.LUNAPORT_SMOKE === "1";
+const probe = process.argv.includes("--self-test");
+if (smoke || probe) {
+  const profile = fs.mkdtempSync(path.join(app.getPath("temp"), "lunaport-"));
+  app.setPath("userData", profile);
+}
+const home = app.getPath("userData"),
+  db = path.join(home, "library.json");
+const roots = "CDEFGHIJKLMNOPQRSTUVWXYZ"
+  .split("")
+  .map((x) => x + ":/")
+  .filter(fs.existsSync)
+  .flatMap((r) =>
+    ["", "Games", "Game", "游戏", "Program Files", "Program Files (x86)"].map(
+      (p) => path.join(r, p),
+    ),
+  );
+let state = {
+    items: {},
+    auto: true,
+    managed: false,
+    art: true,
+    lang: "zh",
+    last: "genshin",
+  },
+  win,
+  locations = {},
+  remote = {},
+  media = new Map();
+const icons = new Map(),
+  jobs = new Map(),
+  polls = new Map();
+let running = false,
+  firstCheck = true;
+function write() {
+  fs.writeFileSync(db + ".new", JSON.stringify(state, null, 2));
+  fs.renameSync(db + ".new", db);
+}
+function send(name, value) {
+  if (win && !win.isDestroyed()) win.webContents.send(name, value);
+}
+function list() {
+  return [
+    ...games,
+    ...Object.keys(state.items)
+      .filter((k) => k.startsWith("local-"))
+      .map((id) => ({
+        id,
+        custom: true,
+        brand: "本地",
+        en: "LOCAL GAME",
+        color: "#ade6ff",
+      })),
+  ];
+}
+function game(id) {
+  const g = list().find((g) => g.id === id);
+  if (!g) throw Error("未找到游戏");
+  const binding = state.items[id] || {};
+  const found = locations[id] || {};
+  const exe = binding.exe || found.exe,
+    launcher = binding.launcher || found.launcher;
+  const local = g.biz && file(exe) ? version(exe) : binding.local;
+  const info = remote[g.biz || id] || {};
+  const actual = info.local || local;
+  const update =
+    !!info.remote &&
+    (!actual ? !!binding.source : compare(info.remote, actual) > 0);
+  return {
+    ...g,
+    ...binding,
+    exe,
+    launcher,
+    local,
+    ...info,
+    update,
+    ready: file(exe),
+    official: file(launcher),
+  };
+}
+async function snapshot() {
+  const rows = await Promise.all(
+    list().map(async ({ id }) => {
+      const g = game(id);
+      const p = g.ready ? g.exe : g.official && !g.biz ? g.launcher : null;
+      if (p && !icons.has(p)) {
+        try {
+          icons.set(
+            p,
+            (await app.getFileIcon(p, { size: "large" })).toDataURL(),
+          );
+        } catch (e) {
+          console.warn("图标读取失败", e.code);
+        }
+      }
+      let bg = g.bg;
+      if (!bg && id === "azur" && g.ready) {
+        const cache = path.resolve(
+          path.dirname(g.exe),
+          "../AppData/MediaCache",
+        );
+        if (fs.existsSync(cache)) {
+          const name = fs
+            .readdirSync(cache)
+            .filter((f) => /^bg_\d+\.png$/.test(f))
+            .sort()
+            .pop();
+          if (name) bg = path.join(cache, name);
+        }
+      }
+      if (bg && file(bg)) media.set(id, bg);
+      else media.delete(id);
+      return {
+        ...g,
+        icon: icons.get(p),
+        picture: media.has(id)
+          ? "media://local/" + id + "?v=" + fs.statSync(bg).mtimeMs
+          : undefined,
+        job: jobs.get(id)?.view,
+      };
+    }),
+  );
+  return {
+    rows,
+    managed: !!state.managed,
+    auto: state.auto,
+    art: state.art,
+    lang: state.lang,
+    last: state.last,
+    version: app.getVersion(),
+  };
+}
+async function check() {
+  let errors = [];
+  const wuwa = game("wuwa");
+  for (const x of games) delete remote[x.biz || x.id];
+  for (const id of polls.keys()) delete remote[id];
+  polls.clear();
+  await Promise.all([
+    Promise.all([kuro.current(), kuro.installed(wuwa.exe)])
+      .then(([data, local]) => {
+        remote.wuwa = { ...data, local };
+      })
+      .catch((e) => errors.push("鸣潮 " + e.message)),
+    branches()
+      .then((data) => Object.assign(remote, data))
+      .catch((e) => errors.push("HoYoPlay " + e.message)),
+    ...Object.entries(state.items)
+      .filter(([, b]) => b.source)
+      .map(async ([id, b]) => {
+        try {
+          const m = await manifest(b.source);
+          if (state.items[id] !== b) return;
+          polls.set(id, m);
+          remote[id] = { remote: m.version, total: m.total };
+        } catch (e) {
+          errors.push(b.name + " " + e.message);
+        }
+      }),
+  ]);
+  if (firstCheck && state.managed && !smoke && !probe) {
+    for (const id of polls.keys()) if (game(id).update) enqueue(id);
+  }
+  firstCheck = false;
+  return { ...(await snapshot()), errors };
+}
+function busy(id) {
+  return ["queued", "running", "paused"].includes(jobs.get(id)?.view.status);
+}
+async function pump() {
+  if (running) return;
+  running = true;
+  try {
+    for (;;) {
+      const next = [...jobs].find(([, j]) => j.view.status === "queued");
+      if (!next) break;
+      const [id, j] = next;
+      j.controller = new AbortController();
+      j.view.status = "running";
+      j.emit();
+      let last = 0;
+      try {
+        const b = state.items[id];
+        const exe = await install(
+          path.join(home, "packages", id),
+          j.m,
+          b.local,
+          j.controller.signal,
+          (n) => {
+            j.view.done = n;
+            if (Date.now() - last > 200) {
+              last = Date.now();
+              j.emit();
+            }
+          },
+        );
+        j.controller.signal.throwIfAborted();
+        state.items[id] = { ...b, exe, local: j.m.version };
+        write();
+        j.view.status = "done";
+      } catch (e) {
+        if (!j.controller.signal.aborted) {
+          j.view.status = "error";
+          j.view.error = e.message;
+        }
+      } finally {
+        j.controller = null;
+        j.emit();
+      }
+    }
+  } finally {
+    running = false;
+  }
+}
+function enqueue(id) {
+  const m = polls.get(id);
+  if (!m || busy(id)) return;
+  const j = {
+    m,
+    view: { status: "queued", done: 0, total: m.total },
+    emit: () => send("progress", { id, ...j.view }),
+  };
+  jobs.set(id, j);
+  j.emit();
+  void pump();
+}
+const pick = async (extensions) =>
+  (
+    await dialog.showOpenDialog(win, {
+      properties: ["openFile"],
+      filters: [{ name: extensions.join(", "), extensions }],
+    })
+  ).filePaths[0];
+function text(s) {
+  return typeof s === "string" ? s.trim().slice(0, 2048) : "";
+}
+function assertExe(p) {
+  if (!/^[a-z]:\\.+\.exe$/i.test(p) || !file(p))
+    throw Error("请选择有效的本地 EXE");
+}
+async function handle(action, a = {}) {
+  if (action === "window") {
+    if (a === "min") win.minimize();
+    if (a === "max") win.isMaximized() ? win.unmaximize() : win.maximize();
+    if (a === "close") win.close();
+    return;
+  }
+  if (action === "load") return snapshot();
+  if (action === "check") return check();
+  if (action === "scan") {
+    locations = scan(roots);
+    return snapshot();
+  }
+  if (action === "prefs") {
+    state.managed = !!a.managed;
+    state.auto = !!a.auto;
+    state.lang = a.lang === "en" ? "en" : "zh";
+    state.art = !!a.art;
+    write();
+    return snapshot();
+  }
+  if (action === "pick")
+    return pick(
+      a === "bg" ? ["png", "jpg", "jpeg", "webp", "webm", "mp4"] : ["exe"],
+    );
+  if (action === "import") {
+    const p = await pick(["json"]);
+    if (!p) return;
+    if (fs.statSync(p).size > 64000) throw Error("配置过大");
+    const d = JSON.parse(fs.readFileSync(p, "utf8").replace(/^\uFEFF/, ""));
+    return { name: text(d.name), source: text(d.source) };
+  }
+  if (action === "save") {
+    const id = a.id || "local-" + randomUUID();
+    const old = a.id ? game(id) : {};
+    if (busy(id)) throw Error("请先取消下载");
+    const b = { bg: text(a.bg), name: text(a.name).slice(0, 60) };
+    for (const k of ["exe", "launcher"])
+      if (text(a[k]) !== locations[id]?.[k] && text(a[k])) b[k] = text(a[k]);
+    if (!b.name) throw Error("请填写游戏名称");
+    for (const p of [b.exe, b.launcher]) if (p) assertExe(p);
+    if (
+      b.bg &&
+      (!/^[a-z]:\\.+\.(png|jpe?g|webp|webm|mp4)$/i.test(b.bg) || !file(b.bg))
+    )
+      throw Error("背景路径无效");
+    if (id === "wuwa") delete remote.wuwa;
+    if (!a.id || old.custom) {
+      if (a.source) b.source = url(a.source);
+      if (!b.exe && !b.launcher && !b.source)
+        throw Error("请选择程序或填写清单");
+      if (old.source === b.source && old.exe === b.exe) b.local = old.local;
+      delete remote[id];
+      polls.delete(id);
+      jobs.delete(id);
+    }
+    state.items[id] = b;
+    state.last = id;
+    write();
+    return snapshot();
+  }
+  if (action === "officialAll") {
+    const groups = new Map();
+    for (const x of list()
+      .map((x) => game(x.id))
+      .filter((x) => x.official && !x.custom && (!x.local || x.update))) {
+      if (!groups.has(x.launcher)) groups.set(x.launcher, []);
+      groups.get(x.launcher).push(x.name);
+    }
+    if (!groups.size) return;
+    const detail = [...groups]
+      .map(([p, n]) => n.join("、") + "\n" + p)
+      .join("\n\n");
+    const ok = await dialog.showMessageBox(win, {
+      type: "question",
+      message: "打开这些官方启动器并手动确认更新？",
+      detail,
+      buttons: ["取消", "打开"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (ok.response === 1)
+      for (const p of groups.keys()) {
+        assertExe(p);
+        const error = await shell.openPath(p);
+        if (error) throw Error(error);
+      }
+    return;
+  }
+  if (action === "all") {
+    for (const id of polls.keys()) if (game(id).update) enqueue(id);
+    return snapshot();
+  }
+  const g = game(a.id),
+    id = g.id;
+  switch (action) {
+    case "select":
+      state.last = id;
+      write();
+      return;
+    case "news":
+      return g.gameId ? news(g.gameId) : [];
+    case "site":
+      return shell.openExternal(url(g.site));
+    case "post": {
+      const p = new URL(url(a.link));
+      if (!/(^|\.)(mihoyo\.com|miyoushe\.com)$/.test(p.hostname))
+        throw Error("不支持的公告地址");
+      return shell.openExternal(p.href);
+    }
+    case "folder":
+      return shell.showItemInFolder(g.ready ? g.exe : g.launcher);
+    case "start": {
+      const p = a.official ? g.launcher : g.exe;
+      assertExe(p);
+      const ok = await dialog.showMessageBox(win, {
+        type: "question",
+        message: "启动 " + g.name + "？",
+        detail: p,
+        buttons: ["取消", "启动"],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (ok.response === 1) {
+        const error = await shell.openPath(p);
+        if (error) throw Error(error);
+      }
+      return;
+    }
+    case "export": {
+      const p = (
+        await dialog.showSaveDialog(win, {
+          defaultPath: "game.json",
+          filters: [{ name: "JSON", extensions: ["json"] }],
+        })
+      ).filePath;
+      if (p && /\.json$/i.test(p))
+        fs.writeFileSync(
+          p,
+          JSON.stringify({ name: g.name, source: g.source }, null, 2),
+        );
+      return;
+    }
+    case "remove":
+      if (!g.custom || busy(id)) throw Error("无法移除，请检查下载任务");
+      delete state.items[id];
+      delete remote[id];
+      polls.delete(id);
+      jobs.delete(id);
+      state.last = "genshin";
+      write();
+      break;
+    case "download":
+      if (!polls.has(id)) throw Error("请先检查更新");
+      enqueue(id);
+      break;
+    case "pause":
+    case "cancel":
+    case "resume": {
+      const j = jobs.get(id);
+      if (!j) break;
+      if (action === "cancel" && j.view.status === "error")
+        j.view.status = "cancelled";
+      if (action === "resume") {
+        if (j.view.status === "paused" || j.view.status === "error") {
+          j.view.status = "queued";
+          delete j.view.error;
+          void pump();
+        }
+      } else if (busy(id)) {
+        j.view.status = action === "pause" ? "paused" : "cancelled";
+        j.controller?.abort();
+      }
+      j.emit();
+      break;
+    }
+    default:
+      throw Error("未知操作");
+  }
+  return snapshot();
+}
+if (!app.requestSingleInstanceLock()) app.quit();
+else
+  app.whenReady().then(() => {
+    if (file(db)) state = JSON.parse(fs.readFileSync(db, "utf8"));
+    locations = scan(roots);
+    protocol.handle("media", (req) => {
+      const p = media.get(new URL(req.url).pathname.slice(1));
+      return p
+        ? net.fetch(pathToFileURL(p).href, { headers: req.headers })
+        : new Response(null, { status: 404 });
+    });
+    win = new BrowserWindow({
+      icon: path.join(__dirname, "dist/avatar.png"),
+      width: 1280,
+      height: 760,
+      minWidth: 960,
+      minHeight: 620,
+      frame: false,
+      show: !smoke && !probe,
+      backgroundColor: "#101627",
+      webPreferences: {
+        backgroundThrottling: !(smoke || probe),
+        preload: path.join(__dirname, "preload.cjs"),
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+      },
+    });
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+    ipcMain.handle("call", (e, ...args) => {
+      if (e.senderFrame !== win.webContents.mainFrame) throw Error("非法来源");
+      return handle(...args);
+    });
+    app.on("second-instance", () => {
+      win.restore();
+      win.focus();
+    });
+    if (probe) {
+      const timeout = setTimeout(() => app.exit(2), 30000);
+      ipcMain.once("ready-test", (e, count) => {
+        clearTimeout(timeout);
+        app.exit(count === games.length ? 0 : 3);
+      });
+    }
+    win.loadFile("dist/index.html");
+    if (smoke) require("./tests/smoke.cjs")(win, app);
+  });
+app.on("window-all-closed", () => app.quit());
