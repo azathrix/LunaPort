@@ -4,16 +4,16 @@
 <h1 align="center">月港 · LunaPort</h1>
 <p align="center">开源的 Windows 二游启动器。把常玩的游戏放在一起，分开管理国服和外服。</p>
 <p align="center">
-  <a href="https://github.com/azathrix/LunaPort/releases"><strong>下载 Windows x64 便携版</strong></a>　·　
+  <a href="https://github.com/azathrix/LunaPort/releases/latest"><strong>下载 Windows x64 便携版</strong></a>　·　
   <a href="https://azathrix.github.io/LunaPort/">官网</a>　·　
   <a href="#支持情况">支持游戏</a>　·　
   <a href="https://github.com/azathrix/LunaPort/issues">反馈问题</a>
 </p>
 
 ![月港主页显示游戏更新进度](site/update.jpg)
-<p align="center"><sub><a href=".github/releases/v1.0.0-rc.10.md">v1.0.0-rc.10 预览版更新说明</a> · 客户端截图使用演示数据</sub></p>
+<p align="center"><sub><a href=".github/releases/v1.0.0.md">v1.0.0 正式版更新说明</a> · 客户端截图使用演示数据</sub></p>
 
-> **从 RC8 或更早的版本升级**　请先在 [发布页](https://github.com/azathrix/LunaPort/releases) 下载新版 EXE，退出旧版再打开。游戏库和配置会保留。旧版可能在下载时错误提示检查代理。
+> **旧版本无法检查更新时**　请从上方下载链接获取正式版 EXE，退出旧版再打开。游戏库和配置会保留。
 
 ## 从这里开始
 
@@ -38,7 +38,7 @@
 | 白银之城、战双帕弥什 | 暂不支持 | 提供官网和手动绑定入口，默认路径待实机验证 |
 | 自定义游戏 | 取决于清单 | 拖入 EXE，补齐图标和背景。可选配 [HTTPS 更新清单](#给自己的游戏接入更新) |
 
-**预览版验证范围**　已验证资源清单和小文件下载。完整大包安装、启动、登录、额外语音和运行组件仍需逐款验证。请保留原游戏目录。需要官方登录、特殊参数或运行环境的游戏可手动打开官方启动器。
+**游戏适配验证范围**　已验证资源清单和小文件下载。完整大包安装、启动、登录、额外语音和运行组件仍需逐款验证。请保留原游戏目录。需要官方登录、特殊参数或运行环境的游戏可手动打开官方启动器。
 
 ## 游戏管理
 
@@ -101,7 +101,8 @@
 从 RC9 起，发现新版时点击标题栏或设置页的 **立即更新**。月港核对文件大小和 GitHub 提供的 SHA-256，退出后由独立的 Windows 更新程序替换便携版 EXE 并自动重启。原路径和快捷方式保留，实际版本见窗口左上角。
 
 - 请先完成或取消游戏任务，包括暂停的下载。启动器目录需要可写。解压开发版会将新版保存到下载目录并打开。
-- 默认检查 GitHub 最近 100 条公开发行记录。正式版只接收正式版，预览版也接收后续 RC。可在设置中关闭启动检查。
+- 正式版只接收正式版，预览版也接收后续 RC。月港按版本号比较，不依赖列表顺序。可在设置中关闭启动检查。
+- 从 1.0.0 正式版起，月港优先读取 GitHub Releases 网页、附件摘要和下载响应中的精确文件大小，页面读取失败时再查询 GitHub API。RC9 和 RC10 仍通过 API 检查更新。
 - 当前便携版没有代码签名。请从本项目发布页下载，哈希校验无法证明发布者身份。
 
 ## 网络代理
@@ -163,14 +164,14 @@ npm run pack
 <details>
 <summary>GitHub Actions 与 Pages 发布流程</summary>
 
-在最新的 main 分支上执行以下命令。示例为下一次预览版，正式版改用 1.0.0。标签需与 package.json 一致。
+在最新的 main 分支上执行以下命令。示例为下一次修订版，预览版可使用 1.0.1-rc.1。标签需与 package.json 一致。
 
 ```sh
-npm version 1.0.0-rc.11 --no-git-tag-version
+npm version 1.0.1 --no-git-tag-version
 git add package.json package-lock.json
-git commit -m "更新月港版本至 1.0.0-rc.11"
-git tag v1.0.0-rc.11
-git push --atomic origin main v1.0.0-rc.11
+git commit -m "更新月港版本至 1.0.1"
+git tag v1.0.1
+git push --atomic origin main v1.0.1
 ```
 
 GitHub Actions 在 Windows 上测试、构建、自检并发布 EXE 和 SHA256SUMS.txt。带 -rc.N 的标签自动标记为预览版。可随版本提交 `.github/releases/<标签>.md` 作为更新说明，缺省时由 GitHub 自动生成。官网和客户端会从同一仓库读取发行记录，无需修改下载链接。

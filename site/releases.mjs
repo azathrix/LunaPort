@@ -16,7 +16,6 @@ export function compare(a, b) {
 }
 export async function latest(request, current = "") {
   const signal = AbortSignal.timeout(15000);
-  const preview = current.includes("-rc.");
   const res = await request(api + "?per_page=100", { signal });
   if (
     res.status === 429 ||
@@ -27,6 +26,16 @@ export async function latest(request, current = "") {
   }
   if (!res.ok) throw Error("GitHub HTTP " + res.status);
   const list = await res.json();
+  const candidate = selectRelease(list, current);
+  if (!candidate) return null;
+  const { version, assets } = candidate;
+  const asset = assets?.find(
+    (x) => x.name === assetName(version) && x.state === "uploaded",
+  );
+  return checkedAsset(version, asset);
+}
+export function selectRelease(list, current) {
+  const preview = current.includes("-rc.");
   if (!Array.isArray(list)) throw Error("Invalid response");
   const choices = [];
   for (const r of list) {
@@ -47,12 +56,18 @@ export async function latest(request, current = "") {
   const candidate = choices[0];
   if (!candidate || (current && compare(candidate.version, current) <= 0))
     return null;
-  const { version, rc, assets } = candidate;
-  const name = "LunaPort-" + version + "-x64.exe";
+  return candidate;
+}
+export function assetName(version) {
+  parts(version);
+  return "LunaPort-" + version + "-x64.exe";
+}
+export function checkedAsset(version, asset) {
+  const name = assetName(version);
   const url = repo + "/releases/download/v" + version + "/" + name;
-  const asset = assets?.find((x) => x.name === name && x.state === "uploaded");
   if (
     !asset ||
+    asset.name !== name ||
     asset.browser_download_url !== url ||
     !/^sha256:[a-f0-9]{64}$/.test(asset.digest) ||
     !Number.isSafeInteger(asset.size) ||
@@ -62,7 +77,7 @@ export async function latest(request, current = "") {
     throw Error("Invalid GitHub asset");
   return {
     version,
-    rc,
+    rc: version.includes("-rc."),
     name,
     url,
     size: asset.size,

@@ -35,7 +35,7 @@ const { Worker } = require("node:worker_threads");
 const { entrypoints } = require("./core/direct.cjs");
 const { normalize, network } = require("./core/network.cjs");
 const { pathsFor } = require("./core/storage.cjs");
-const { latest } = require("./site/releases.mjs");
+const { checkLauncher } = require("./core/release-page.cjs");
 const launcher = require("./core/launcher.cjs");
 const { upgrade } = require("./core/restart.cjs");
 let candidate,
@@ -605,7 +605,7 @@ async function handle(action, a = {}) {
       const request = await launcherRequest(proxies().launcher);
       if (action === "launcherCheck") {
         candidate = null;
-        candidate = await latest(request, app.getVersion());
+        candidate = await checkLauncher(request, app.getVersion());
         return candidate?.version || "";
       }
       await upgrade(app, candidate, request, (percent) =>

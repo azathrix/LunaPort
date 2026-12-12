@@ -5,6 +5,7 @@ const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { repo, latest } = require("../site/releases.mjs");
 const { download, configureSession } = require("../core/launcher.cjs");
+const { checkLauncher, fromPage } = require("../core/release-page.cjs");
 const body = Buffer.from("test only");
 const hash = createHash("sha256").update(body).digest("hex");
 function release(v) {
@@ -27,6 +28,130 @@ const mock =
   (...list) =>
   async () =>
     Response.json(list);
+
+const prefix = "/azathrix/LunaPort/releases";
+function section(v, label = "Pre-release") {
+  return (
+    '<section id="release-v' +
+    v +
+    '"><a href="' +
+    prefix +
+    "/tag/v" +
+    v +
+    '">LunaPort</a><span>' +
+    label +
+    "</span><relative-time></relative-time></section>"
+  );
+}
+const version = "1.0.0-rc.10";
+const exe = release(version).assets[0];
+const assetRow =
+  '<li><a href="' +
+  new URL(exe.browser_download_url).pathname +
+  '">EXE</a><span>sha256:' +
+  hash +
+  "</span><span>110 MB</span></li>";
+
+test("网页中 RC10 在 RC9 后面，跨页选最高版本且不请求 API", async () => {
+  const calls = [];
+  const request = async (url, options) => {
+    calls.push(url);
+    if (url === repo + "/releases")
+      return new Response(
+        section("1.0.0-rc.9") + '<a href="' + prefix + '?page=2">Next</a>',
+      );
+    if (url.endsWith("?page=2"))
+      return new Response(section(version) + section("1.0.0-rc.11", "Draft"));
+    if (url === repo + "/releases/expanded_assets/v" + version)
+      return new Response(
+        "<li><span>sha256:" + "a".repeat(64) + "</span></li>" + assetRow,
+      );
+    assert.equal(url, exe.browser_download_url);
+    assert.equal(options.method, "HEAD");
+    return new Response(null, {
+      headers: { "content-length": String(body.length) },
+    });
+  };
+  const candidate = await checkLauncher(request, "1.0.0-rc.9");
+  assert.deepEqual(candidate, await latest(mock(release(version))));
+  assert.equal(calls.length, 4);
+  assert.equal(await checkLauncher(request, version), null);
+  assert.equal(await checkLauncher(request, "1.0.0"), null);
+  assert.equal(calls.length, 8);
+});
+
+test("网页模式从 RC10 升级到正式版，正式版跳过后续 RC", async () => {
+  const stable = "1.0.0";
+  const html = section(version) + section(stable, "Latest");
+  const request = async (url, options) => {
+    if (options.method === "HEAD")
+      return new Response(null, {
+        headers: { "content-length": String(body.length) },
+      });
+    return new Response(
+      url.endsWith("/releases") ? html : assetRow.replaceAll(version, stable),
+    );
+  };
+  assert.deepEqual(
+    await fromPage(request, version),
+    await latest(mock(release(stable))),
+  );
+  assert.equal(
+    await fromPage(
+      async () => new Response(section("1.0.1-rc.1") + html),
+      stable,
+    ),
+    null,
+  );
+});
+
+test("网页模式不使用正文链接、错误渠道或其他附件的摘要", async () => {
+  const hidden = section(version).replace(
+    "</section>",
+    '<a href="' + prefix + '/tag/v8.0.0">Other</a></section>',
+  );
+  assert.equal(
+    await fromPage(
+      async () => new Response(hidden + section("2.0.0")),
+      "1.0.0",
+    ),
+    null,
+  );
+  for (const row of [
+    assetRow.replace(prefix, "https://example.org" + prefix),
+    assetRow.replace(hash, "bad"),
+    assetRow.replace(hash, "") + "<li><span>sha256:" + hash + "</span></li>",
+    assetRow + assetRow,
+    assetRow,
+  ]) {
+    await assert.rejects(
+      fromPage(async (url, options) => {
+        if (options.method === "HEAD") return new Response(null);
+        return new Response(url.endsWith("/releases") ? section(version) : row);
+      }, "1.0.0-rc.9"),
+      /Invalid GitHub asset/,
+    );
+  }
+});
+
+test("GitHub 页面结构改变时使用原 API，保留限流信息", async () => {
+  const request = async (url) =>
+    url.startsWith(repo)
+      ? new Response("<html></html>")
+      : Response.json([release(version)]);
+  assert.equal((await checkLauncher(request, "1.0.0-rc.9")).version, version);
+  await assert.rejects(
+    checkLauncher(
+      async () =>
+        new Response(null, {
+          status: 429,
+          headers: { "x-ratelimit-reset": "12345" },
+        }),
+      "1.0.0-rc.9",
+    ),
+    /GitHub rate limit 12345/,
+  );
+});
 test("stable and preview channels, no downgrade", async () => {
   const request = mock(
     release("1.1.0-rc.10"),
