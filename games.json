@@ -1,6 +1,11 @@
 [
   {
     "id": "genshin",
+    "visual": {
+      "tap": 168332,
+      "icon": "https://img-tc.tapimg.com/market/images/4c441769b5fb3b670c8b59a6124d9ff2.png/_tap_appicon.jpg",
+      "art": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/04/008de1b8ed7a431f926dca8aa1fafcd8_4580824216874898789.webp"
+    },
     "name": "原神",
     "en": "GENSHIN IMPACT",
     "brand": "米哈游",
@@ -11,6 +16,11 @@
   },
   {
     "id": "rail",
+    "visual": {
+      "tap": 224267,
+      "icon": "https://img-tc.tapimg.com/market/images/1b7385da5dbf6d5342a832e6685e2066.png/_tap_appicon.jpg",
+      "art": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/10/29/710a2f8876cd135cb631c8ea52b1341a_7842019696573400284.webp"
+    },
     "name": "崩坏：星穹铁道",
     "en": "HONKAI • STAR RAIL",
     "brand": "米哈游",
@@ -21,6 +31,11 @@
   },
   {
     "id": "zzz",
+    "visual": {
+      "tap": 234493,
+      "icon": "https://img-tc.tapimg.com/market/images/b85d6bed54ea3aa29f4ea853000d4ee8.png/_tap_appicon.jpg",
+      "art": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/26/f4d339e8f6fe9f94d123abb5ebef49d1_6585471858243205931.webp"
+    },
     "name": "绝区零",
     "en": "ZENLESS ZONE ZERO",
     "brand": "米哈游",
@@ -31,6 +46,11 @@
   },
   {
     "id": "hi3",
+    "visual": {
+      "tap": 10056,
+      "icon": "https://img-tc.tapimg.com/market/images/a1a51c8be498c6d2db99cacfe0a30e46.png/_tap_appicon.jpg",
+      "art": "https://launcher-webstatic.mihoyo.com/launcher-public/2026/11/19/4b4a24cc30a0314950993c530da7ce6f_467818941863662227.webp"
+    },
     "name": "崩坏3",
     "en": "HONKAI IMPACT 3RD",
     "brand": "米哈游",
@@ -47,7 +67,12 @@
     "site": "https://mc.kurogames.com/",
     "exe": "Wuthering Waves Game/Wuthering Waves.exe",
     "launcher": "Wuthering Waves/launcher.exe",
-    "color": "#ffdb91"
+    "color": "#ffdb91",
+    "visual": {
+      "tap": 234280,
+      "icon": "https://img-tc.tapimg.com/market/images/8eaf06332c21b98845caafb017a476cc.png/_tap_appicon.jpg",
+      "art": "https://img-tc.tapimg.com/market/images/c8e175bb37640ad9ad764620aab96c37.png/_tap_banner.jpg"
+    }
   },
   {
     "id": "pgr",
@@ -56,7 +81,12 @@
     "brand": "库洛游戏",
     "site": "https://pns.kurogame.com/",
     "exe": "Punishing Gray Raven/PGR.exe",
-    "color": "#ff9f9c"
+    "color": "#ff9f9c",
+    "visual": {
+      "tap": 130651,
+      "icon": "https://img-tc.tapimg.com/market/images/d9abf855cf0226cebcaf6080c1a91ce8.png/_tap_appicon.jpg",
+      "art": "https://img-tc.tapimg.com/market/images/935974eeb1b994a19a23b2071a3a56f2.jpg/_tap_banner.jpg"
+    }
   },
   {
     "id": "endfield",
@@ -66,7 +96,12 @@
     "site": "https://endfield.hypergryph.com/",
     "exe": "Hypergryph Launcher/games/Endfield Game/Endfield.exe",
     "launcher": "Hypergryph Launcher/Launcher.exe",
-    "color": "#f5f750"
+    "color": "#f5f750",
+    "visual": {
+      "tap": 232326,
+      "icon": "https://img-tc.tapimg.com/market/images/20f852433d148f474fa775c9bbefd83c.png/_tap_appicon.jpg",
+      "art": "https://img-tc.tapimg.com/market/images/4042b61c242d1ed15bbd7086db1ac27d.jpg/_tap_banner.jpg"
+    }
   },
   {
     "id": "azur",
@@ -76,7 +111,12 @@
     "site": "https://azurpromilia.manjuu.com/",
     "exe": "AzurPromilia/AzurPromilia_Game/AzurPromilia.exe",
     "versioned": "AzurPromilia",
-    "color": "#92edff"
+    "color": "#92edff",
+    "visual": {
+      "tap": 593829,
+      "icon": "https://img-tc.tapimg.com/market/images/1872d1c47c508dd2d6f5059d2d51cac4.png/_tap_appicon.jpg",
+      "art": "https://l1-all-plat-server.manjuu.com/azurpromilia/img/93cdd43e096046138053253dc56d3562/1796883480285_IBYZTVMGDP（无字）OB启动器静态图延展雪地大奇波kv.png"
+    }
   },
   {
     "id": "silver",
@@ -85,7 +125,12 @@
     "brand": "乐元素",
     "site": "https://silverpalace.cn/",
     "exe": "SilverPalace/SilverPalace.exe",
-    "color": "#ffd4cb"
+    "color": "#ffd4cb",
+    "visual": {
+      "tap": 754910,
+      "icon": "https://img-tc.tapimg.com/market/images/43e9d957644ca94e74896814c6081df4.jpg/_tap_appicon.jpg",
+      "art": "https://s.elementagames.com/uploads/file/20260624/3ae4043903b25b0ac443b70209ce4c06.jpg"
+    }
   },
   {
     "id": "nte",
@@ -95,6 +140,11 @@
     "site": "https://yh.wanmei.com/",
     "marker": "Neverness To Everness/Client/WindowsNoEditor/HT/Binaries/Win64/HTGame.exe",
     "launcher": "Neverness To Everness/NTELauncher.exe",
-    "color": "#e4b8ff"
+    "color": "#e4b8ff",
+    "visual": {
+      "tap": 714119,
+      "icon": "https://img-tc.tapimg.com/market/images/ec0bd50c4a0bafa60cde8d0f3775ee84.png/_tap_appicon.jpg",
+      "art": "https://img-tc.tapimg.com/market/images/b39192bc28a72bc56f28fe78a2286389.png/_tap_banner.jpg"
+    }
   }
 ]

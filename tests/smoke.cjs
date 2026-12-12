@@ -6,6 +6,18 @@ module.exports = async (w, app) => {
   const log = (s) => fs.appendFileSync("work/smoke.log", String(s) + "\n");
   w.webContents.on("console-message", (_, d, m) => log(m || d.message));
   try {
+    const offline = process.env.LUNAPORT_BLOCK_ART === "1";
+    if (offline) {
+      const catalog = require("../games.json");
+      const blocked = [
+        catalog.find((g) => g.id === "hi3").visual.icon,
+        catalog.find((g) => g.id === "silver").visual.art,
+      ];
+      w.webContents.session.webRequest.onBeforeRequest(
+        { urls: ["https://*/*"] },
+        (req, cb) => cb({ cancel: blocked.includes(req.url) }),
+      );
+    }
     await new Promise((r) => w.webContents.once("did-finish-load", r));
     for (let i = 0; i < 100; i++) {
       if (await js("!!document.querySelector('main .add')")) break;
@@ -41,8 +53,27 @@ module.exports = async (w, app) => {
     const initial = await js("window.luna.call('load')");
     if (process.env.LUNAPORT_EMPTY === "1" && initial.rows.length)
       throw Error("expected empty library");
-    if (initial.available.length) {
-      const target = initial.available.at(-1);
+    const displayed = await js(
+      "Array.from(document.querySelectorAll('[data-choice]'),x=>x.dataset.choice)",
+    );
+    log("available " + displayed.join(","));
+    if (offline && (displayed.includes("hi3") || displayed.includes("silver")))
+      throw Error("missing icon or background allowed");
+    if (offline && !displayed.includes("pgr"))
+      throw Error("unrelated game hidden");
+    log(
+      await js(
+        "Array.from(document.querySelectorAll('.rail img'),x=>x.alt).join(',')",
+      ),
+    );
+    if (
+      !(await js(
+        "Array.from(document.querySelectorAll('.rail button,[data-choice]')).every(x=>Array.from(x.querySelectorAll('img')).every(i=>i.naturalWidth>0)&&x.querySelector('img'))",
+      ))
+    )
+      throw Error("Missing game icon");
+    if (displayed.length) {
+      const target = initial.available.find((x) => x.id === displayed.at(-1));
       const id = target.id;
       await js(
         "document.querySelector('.picker input').value=" +
@@ -77,6 +108,12 @@ module.exports = async (w, app) => {
       "window.luna.call('load').then(x=>x.rows.find(g=>g.name==='Smoke')?.id)",
     );
     if (!id) throw Error("save failed");
+    if (
+      await js(
+        "Array.from(document.querySelectorAll('.rail button')).some(x=>x.title==='Smoke')",
+      )
+    )
+      throw Error("incomplete game displayed");
     await js("window.luna.call('remove',{id:'" + id + "'})");
     if (initial.rows.length) {
       const detected = initial.rows[0].id;

@@ -44,6 +44,9 @@ type Game = {
   picture?: string;
   art?: string;
   icon?: string;
+  iconPath?: string;
+  visual?: { icon: string; art: string };
+  video?: boolean;
   gameId?: string;
   ready: boolean;
   official: boolean;
@@ -55,7 +58,7 @@ type Game = {
 };
 type State = {
   rows: Game[];
-  available: Pick<Game, "id" | "name" | "brand" | "en" | "color">[];
+  available: Game[];
   last: string;
   managed: boolean;
   auto: boolean;
@@ -64,6 +67,9 @@ type State = {
   version: string;
   errors?: string[];
 };
+import { resolveArt, resetArt } from "./art";
+const incomplete = ref<Game[]>([]);
+let catalogCount = 0;
 const api = (window as any).luna;
 const data = ref<State>({
   rows: [],
@@ -90,6 +96,13 @@ const choices = computed(() =>
       .includes(search.value.trim().toLowerCase()),
   ),
 );
+function hide(x: Game) {
+  resetArt();
+  data.value.rows = data.value.rows.filter((row) => row.id !== x.id);
+  data.value.available = data.value.available.filter((row) => row.id !== x.id);
+  if (x.custom && !incomplete.value.some((i) => i.id === x.id))
+    incomplete.value.push(x);
+}
 function openPicker() {
   search.value = "";
   picking.value = true;
@@ -120,9 +133,7 @@ const g = computed(
   () =>
     data.value.rows.find((x) => x.id === selected.value) || data.value.rows[0],
 );
-const art = computed(
-  () => g.value?.picture || (data.value.art && g.value?.art) || "./harbor.png",
-);
+const art = computed(() => (g.value ? g.value.picture : "./harbor.png"));
 const t = (zh: string, en: string) => (data.value.lang === "en" ? en : zh);
 const news = ref<{ title: string; date: string; link: string }[]>([]);
 const visible = computed(() =>
@@ -153,13 +164,35 @@ async function call(action: string, arg: any = { id: g.value?.id }) {
 }
 async function refresh(action = "load", arg?: any) {
   const result = await call(action, arg);
-  if (result) data.value = result;
+  if (result) {
+    if (action === "scan") resetArt();
+    catalogCount =
+      result.rows.filter((x: Game) => !x.custom).length +
+      result.available.length;
+    const all: Game[] = [...result.rows, ...result.available];
+    const complete = new Set<Game>();
+    await Promise.all(
+      all.map(async (x) => {
+        const pair = await resolveArt(x, result.art);
+        if (pair) {
+          Object.assign(x, pair);
+          complete.add(x);
+        }
+      }),
+    );
+    incomplete.value = result.rows.filter(
+      (x: Game) => x.custom && !complete.has(x),
+    );
+    result.rows = result.rows.filter((x: Game) => complete.has(x));
+    result.available = result.available.filter((x: Game) => complete.has(x));
+    data.value = result;
+  }
   return result;
 }
 async function check(silent = false) {
   if (checking.value) return;
   checking.value = true;
-  const r = await refresh("check");
+  const r = await refresh("check", { ids: data.value.rows.map((x) => x.id) });
   checking.value = false;
   if (r?.errors?.length) notify(r.errors.join(" · "));
   else if (r && !silent)
@@ -183,7 +216,15 @@ async function save() {
     draft.value = null;
     selected.value = r.last;
     tab.value = 0;
-    if (g.value.source) void check(true);
+    if (incomplete.value.some((x) => x.id === r.last)) {
+      tab.value = 3;
+      notify(
+        t(
+          "已保存，请补齐有效图标和背景后显示",
+          "Saved. Add a valid icon and background to show this game.",
+        ),
+      );
+    } else if (g.value?.source) void check(true);
   }
 }
 async function remove() {
@@ -198,7 +239,7 @@ async function remove() {
     selected.value = data.value.last;
   }
 }
-async function pick(field: "exe" | "launcher" | "bg") {
+async function pick(field: "exe" | "launcher" | "bg" | "iconPath") {
   const p = await call("pick", field);
   if (p && draft.value) {
     draft.value[field] = p;
@@ -284,7 +325,7 @@ onMounted(async () => {
   await refresh();
   selected.value = data.value.last;
   loaded.value = true;
-  api.ready(data.value.rows.length + data.value.available.length);
+  api.ready(catalogCount);
   if (data.value.auto) void check(true);
 });
 </script>
@@ -307,21 +348,16 @@ onMounted(async () => {
     "
   >
     <video
-      v-if="g?.picture && /\.(mp4|webm)$/i.test(g.bg || '')"
+      v-if="g?.video"
       :key="art"
       class="wall"
       :src="art"
+      @error="g && hide(g)"
       autoplay
       loop
       muted
     ></video>
-    <img
-      v-else
-      class="wall"
-      :src="art"
-      :key="art"
-      @error="($event.target as HTMLImageElement).src = './harbor.png'"
-    />
+    <img v-else class="wall" :src="art" :key="art" @error="g && hide(g)" />
     <div class="shade" :class="{ solid: tab }"></div>
     <header>
       <strong
@@ -355,8 +391,9 @@ onMounted(async () => {
           @click="choose(x)"
           :style="{ '--tile': x.color }"
         >
-          <img v-if="x.icon" :src="x.icon" /><span v-else>{{ x.name[0] }}</span
-          ><em v-if="x.update" />
+          <img :src="x.icon" :alt="x.name" @error="hide(x)" /><em
+            v-if="x.update"
+          />
         </button>
       </div>
       <button
@@ -389,7 +426,10 @@ onMounted(async () => {
       </div>
     </section>
     <section v-else-if="!tab && g" class="hero" :key="g.id">
-      <div v-show="!art.startsWith('https:')" class="title">
+      <div
+        v-show="!art?.includes('launcher-webstatic.mihoyo.com')"
+        class="title"
+      >
         <small>✦　{{ g.en }}</small>
         <h1>{{ g.name }}</h1>
         <div>{{ g.brand }}　 /　 {{ status(g) }}</div>
@@ -478,13 +518,13 @@ onMounted(async () => {
                 (x) => x.official && !x.custom && (!x.local || x.update),
               )
             "
-            @click="call('officialAll')"
+            @click="call('officialAll', { ids: data.rows.map((x) => x.id) })"
           >
             {{ t("批量打开官方启动器", "Open launchers") }}</button
           ><button
             class="primary"
             :disabled="!updates.some((x) => x.source)"
-            @click="refresh('all')"
+            @click="refresh('all', { ids: data.rows.map((x) => x.id) })"
           >
             <Download />{{ t("更新所有托管游戏", "Update managed games") }}
           </button></template
@@ -494,10 +534,18 @@ onMounted(async () => {
         <button
           v-for="x in visible"
           class="card"
+          :key="x.id"
           @click="choose(x)"
           :style="{ '--tile': x.color }"
         >
-          <img v-if="x.icon" :src="x.icon" /><span v-else>{{ x.name[0] }}</span>
+          <img
+            v-if="!x.video"
+            class="cover"
+            :src="x.picture"
+            alt=""
+            @error="hide(x)"
+          />
+          <img class="badge" :src="x.icon" :alt="x.name" @error="hide(x)" />
           <div>
             <strong>{{ x.name }}</strong>
             <p>{{ status(x) }}</p>
@@ -584,9 +632,22 @@ onMounted(async () => {
           }}<input type="checkbox" v-model="data.managed" @change="prefs"
         /></label>
         <label class="entry row"
-          >{{ t("使用可用的官方在线背景", "Use online game artwork")
+          >{{ t("加载在线游戏图标和背景", "Use online game artwork")
           }}<input type="checkbox" v-model="data.art" @change="prefs"
         /></label>
+        <p>
+          {{
+            t(
+              "缺少有效图标或背景的游戏不会显示。可重新扫描以重试。",
+              "Missing artwork hides a game. Scan to retry.",
+            )
+          }}
+        </p>
+        <div v-for="x in incomplete" class="row entry">
+          <span>{{ x.name }}</span><button @click="edit(x)">
+            {{ t("补充自定义素材", "Set custom artwork") }}
+          </button>
+        </div>
         <p>LunaPort　{{ data.version }}　 ·　GPL-3.0</p>
       </template>
     </section>
@@ -613,7 +674,14 @@ onMounted(async () => {
             :style="{ '--tile': x.color }"
             @click="add(x.id)"
           >
-            <span>{{ x.name[0] }}</span>
+            <img
+              v-if="!x.video"
+              class="cover"
+              :src="x.picture"
+              alt=""
+              @error="hide(x)"
+            />
+            <img class="badge" :src="x.icon" :alt="x.name" @error="hide(x)" />
             <div>
               <strong>{{ x.name }}</strong>
               <p>{{ x.brand }}</p>
@@ -651,12 +719,18 @@ onMounted(async () => {
           >{{ t("游戏名称", "Game name")
           }}<input required maxlength="60" v-model="draft.name"
         /></label>
-        <label v-for="key in ['exe', 'launcher', 'bg'] as const"
+        <label
+          v-for="key in ['exe', 'launcher', 'iconPath', 'bg'] as const"
+          v-show="key !== 'iconPath' || draft.custom || !draft.id"
           >{{
             {
               exe: t("游戏程序", "Game EXE"),
               launcher: t("官方启动器", "Launcher EXE"),
               bg: t("背景图片或视频", "Image or video"),
+              iconPath: t(
+                "游戏图标（默认从游戏 EXE 提取）",
+                "Icon (defaults to game EXE)",
+              ),
             }[key]
           }}
           <div class="row">
@@ -670,7 +744,15 @@ onMounted(async () => {
             </button></div
         ></label>
         <template v-if="!draft.id || draft.custom"
-          ><label
+          ><p>
+            {{
+              t(
+                "需要有效图标和背景才会显示在游戏库中。",
+                "An icon and background are required for display.",
+              )
+            }}
+          </p>
+          <label
             >{{ t("托管更新清单（可选）", "Managed manifest (optional)")
             }}<input
               type="url"

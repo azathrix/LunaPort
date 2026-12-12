@@ -107,7 +107,11 @@ async function snapshot() {
   const rows = await Promise.all(
     list().map(async ({ id }) => {
       const g = game(id);
-      const p = g.ready ? g.exe : g.official && !g.biz ? g.launcher : null;
+      const p = g.ready
+        ? g.exe
+        : g.official && g.id === "nte"
+          ? g.launcher
+          : null;
       if (p && !icons.has(p)) {
         try {
           icons.set(
@@ -135,9 +139,14 @@ async function snapshot() {
       }
       if (bg && file(bg)) media.set(id, bg);
       else media.delete(id);
+      const iconKey = id + "-icon";
+      if (file(g.iconPath)) media.set(iconKey, g.iconPath);
+      else media.delete(iconKey);
       return {
         ...g,
-        icon: icons.get(p),
+        icon: media.has(iconKey)
+          ? "media://local/" + iconKey + "?v=" + fs.statSync(g.iconPath).mtimeMs
+          : icons.get(p),
         picture: media.has(id)
           ? "media://local/" + id + "?v=" + fs.statSync(bg).mtimeMs
           : undefined,
@@ -149,7 +158,8 @@ async function snapshot() {
     rows,
     available: games
       .filter((x) => !rows.some((r) => r.id === x.id))
-      .map(({ id, name, en, brand, color }) => ({
+      .map(({ id, name, en, brand, color, visual }) => ({
+        visual,
         id,
         name,
         en,
@@ -166,9 +176,9 @@ async function snapshot() {
     version: app.getVersion(),
   };
 }
-async function check() {
+async function check(ids) {
   let errors = [];
-  const members = list();
+  const members = list().filter((x) => ids.includes(x.id));
   const wuwa = members.some((x) => x.id === "wuwa") && game("wuwa");
   for (const x of games) delete remote[x.biz || x.id];
   for (const id of polls.keys()) delete remote[id];
@@ -185,7 +195,7 @@ async function check() {
         .then((data) => Object.assign(remote, data))
         .catch((e) => errors.push("HoYoPlay " + e.message)),
     ...Object.entries(state.items)
-      .filter(([, b]) => b.source)
+      .filter(([id, b]) => b.source && ids.includes(id))
       .map(async ([id, b]) => {
         try {
           const m = await manifest(b.source);
@@ -198,7 +208,8 @@ async function check() {
       }),
   ]);
   if (firstCheck && state.managed && !smoke && !probe) {
-    for (const id of polls.keys()) if (game(id).update) enqueue(id);
+    for (const id of polls.keys())
+      if (ids.includes(id) && game(id).update) enqueue(id);
   }
   firstCheck = false;
   return { ...(await snapshot()), errors };
@@ -285,7 +296,7 @@ async function handle(action, a = {}) {
     return;
   }
   if (action === "load") return snapshot();
-  if (action === "check") return check();
+  if (action === "check") return check(a.ids);
   if (action === "scan") {
     locations = scan(roots);
     return snapshot();
@@ -308,7 +319,11 @@ async function handle(action, a = {}) {
   }
   if (action === "pick")
     return pick(
-      a === "bg" ? ["png", "jpg", "jpeg", "webp", "webm", "mp4"] : ["exe"],
+      a === "iconPath"
+        ? ["png", "jpg", "jpeg", "webp", "ico"]
+        : a === "bg"
+          ? ["png", "jpg", "jpeg", "webp", "webm", "mp4"]
+          : ["exe"],
     );
   if (action === "import") {
     const p = await pick(["json"]);
@@ -333,6 +348,14 @@ async function handle(action, a = {}) {
       throw Error("背景路径无效");
     if (id === "wuwa") delete remote.wuwa;
     if (!a.id || old.custom) {
+      if (a.iconPath) {
+        b.iconPath = text(a.iconPath);
+        if (
+          !/^[a-z]:\\.+\.(png|jpe?g|webp|ico)$/i.test(b.iconPath) ||
+          !file(b.iconPath)
+        )
+          throw Error("图标路径无效");
+      }
       if (a.source) b.source = url(a.source);
       if (!b.exe && !b.launcher && !b.source)
         throw Error("请选择程序或填写清单");
@@ -350,7 +373,13 @@ async function handle(action, a = {}) {
     const groups = new Map();
     for (const x of list()
       .map((x) => game(x.id))
-      .filter((x) => x.official && !x.custom && (!x.local || x.update))) {
+      .filter(
+        (x) =>
+          a.ids?.includes(x.id) &&
+          x.official &&
+          !x.custom &&
+          (!x.local || x.update),
+      )) {
       if (!groups.has(x.launcher)) groups.set(x.launcher, []);
       groups.get(x.launcher).push(x.name);
     }
@@ -375,7 +404,9 @@ async function handle(action, a = {}) {
     return;
   }
   if (action === "all") {
-    for (const id of polls.keys()) if (game(id).update) enqueue(id);
+    const ids = a.ids;
+    for (const id of polls.keys())
+      if (ids.includes(id) && game(id).update) enqueue(id);
     return snapshot();
   }
   const g = game(a.id),
@@ -430,11 +461,12 @@ async function handle(action, a = {}) {
     }
     case "remove":
       if (busy(id)) throw Error("无法移除，请检查下载任务");
+      media.delete(id + "-icon");
+      media.delete(id);
       if (g.custom) delete state.items[id];
       else {
         state.membership ??= {};
         state.membership[id] = false;
-        media.delete(id);
       }
       delete remote[id];
       polls.delete(id);
