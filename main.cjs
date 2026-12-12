@@ -125,8 +125,8 @@ function showLauncher() {
   win.focus();
   removeTray();
 }
-function hideAfterLaunch() {
-  if (state.trayOnLaunch === false || !win || win.isDestroyed() || tray) return;
+function hideToTray() {
+  if (!win || win.isDestroyed() || tray) return;
   try {
     const icon = nativeImage.createFromPath(
       path.join(__dirname, "dist/avatar.png"),
@@ -147,7 +147,7 @@ function hideAfterLaunch() {
   } catch (error) {
     removeTray();
     console.warn("托盘不可用，改为最小化", error.message);
-    win.minimize();
+    if (!win.isMinimized()) win.minimize();
   }
 }
 function list() {
@@ -571,7 +571,7 @@ async function handle(action, a = {}) {
     return snapshot();
   }
   if (action === "window") {
-    if (a === "min") win.minimize();
+    if (a === "min") hideToTray();
     if (a === "max") win.isMaximized() ? win.unmaximize() : win.maximize();
     if (a === "close") win.close();
     return;
@@ -841,7 +841,7 @@ async function handle(action, a = {}) {
       if (a.official) return true;
       const usage = record(state, id, "launch");
       write();
-      hideAfterLaunch();
+      if (state.trayOnLaunch !== false) hideToTray();
       return usage;
     }
     case "export": {
@@ -939,6 +939,7 @@ else
         nodeIntegration: false,
       },
     });
+    win.on("minimize", hideToTray);
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
     ipcMain.handle("call", (e, ...args) => {

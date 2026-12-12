@@ -343,6 +343,23 @@ module.exports = async (w, app) => {
       await require("./management-smoke.cjs")(js, app);
       log("UX OK");
     }
+    // Verify both minimize paths without showing the smoke window on restore.
+    const { hide, show, focus } = w;
+    let hidden = 0;
+    try {
+      w.hide = () => hidden++;
+      w.show = w.focus = () => {};
+      await js("window.luna.call('prefs',{trayOnLaunch:false})");
+      await js("window.luna.call('window','min')");
+      if (hidden !== 1) throw Error("manual minimize did not hide to tray");
+      w.emit("minimize");
+      if (hidden !== 1) throw Error("duplicate tray minimize");
+      app.emit("second-instance");
+      w.emit("minimize");
+      if (hidden !== 2) throw Error("system minimize did not hide to tray");
+    } finally {
+      Object.assign(w, { hide, show, focus });
+    }
     log("OK");
   } catch (e) {
     log(e.stack);
