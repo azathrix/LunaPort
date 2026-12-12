@@ -22,6 +22,7 @@ const {
   compare,
 } = require("./core/catalog.cjs");
 const { url, install, manifest } = require("./core/update.cjs");
+const { managedRoot, validateRemoval, detach } = require("./core/manage.cjs");
 const { activity, record } = require("./core/library.cjs");
 const kuro = require("./core/kuro.cjs");
 const { Worker } = require("node:worker_threads");
@@ -59,6 +60,7 @@ let state = {
   locations = {},
   remote = {},
   media = new Map();
+const uninstalling = new Set();
 const icons = new Map(),
   jobs = new Map(),
   polls = new Map();
@@ -93,13 +95,15 @@ function game(id) {
   const found = locations[id] || {};
   const exe = binding.exe || found.exe,
     launcher = binding.launcher || found.launcher;
-  const local = binding.directRoot
-    ? binding.local
-    : g.biz && file(exe)
-      ? version(exe)
-      : binding.local;
+  const local = !file(exe)
+    ? undefined
+    : binding.directRoot
+      ? binding.local
+      : g.biz && file(exe)
+        ? version(exe)
+        : binding.local;
   const info = remote[g.biz || id] || {};
-  const actual = info.local || local;
+  const actual = binding.directRoot ? local : info.local || local;
   const update =
     !!info.remote &&
     (!actual ? !!binding.source : compare(info.remote, actual) > 0);
@@ -159,6 +163,7 @@ async function snapshot() {
       else media.delete(iconKey);
       return {
         ...g,
+        managedInstall: !!managedRoot(home, g),
         icon: media.has(iconKey)
           ? "media://local/" + iconKey + "?v=" + fs.statSync(g.iconPath).mtimeMs
           : icons.get(p),
@@ -174,6 +179,7 @@ async function snapshot() {
     available: games
       .filter((x) => !rows.some((r) => r.id === x.id))
       .map(({ id, name, en, brand, color, visual, region }) => ({
+        direct: Object.hasOwn(entrypoints, id),
         region,
         visual,
         id,
@@ -238,7 +244,11 @@ async function check(ids) {
   return { ...(await snapshot()), errors };
 }
 function busy(id) {
-  return ["queued", "running", "paused"].includes(jobs.get(id)?.view.status);
+  return (
+    uninstalling.has(id) ||
+    !!jobs.get(id)?.controller ||
+    ["queued", "running", "paused"].includes(jobs.get(id)?.view.status)
+  );
 }
 const downloadWorker = path.join(
   app.isPackaged
@@ -513,6 +523,16 @@ async function handle(action, a = {}) {
     const b = { bg: text(a.bg), name: text(a.name).slice(0, 60) };
     for (const k of ["exe", "launcher"])
       if (text(a[k]) !== locations[id]?.[k] && text(a[k])) b[k] = text(a[k]);
+    if (text(a.exe) && !old.custom && a.id) {
+      const other = id.endsWith("-global") ? id.slice(0, -7) : id + "-global";
+      const sibling = state.items[other]?.exe || locations[other]?.exe;
+      if (
+        sibling &&
+        state.membership?.[other] !== false &&
+        !path.relative(sibling, text(a.exe))
+      )
+        throw Error("国服和外服不能绑定同一个游戏程序，请先移除误识别的条目");
+    }
     if (!b.name) throw Error("请填写游戏名称");
     for (const p of [b.exe, b.launcher]) if (p) assertExe(p);
     if (
@@ -594,10 +614,94 @@ async function handle(action, a = {}) {
   const g = game(a.id),
     id = g.id;
   switch (action) {
-    case "group": {
-      const usage = record(state, id, a.mode);
-      write();
-      return usage;
+    case "locate": {
+      if (busy(id)) throw Error("请先完成或取消下载");
+      const expected =
+        entrypoints[id] ||
+        (games.find((x) => x.id === id)?.exe || "").split("/").pop();
+      const result = await dialog.showOpenDialog(win, {
+        title:
+          "定位 " +
+          g.name +
+          (g.custom ? "" : g.region === "global" ? " · 外服" : " · 国服") +
+          (expected ? " — " + expected : ""),
+        filters: [{ name: expected || "游戏程序", extensions: ["exe"] }],
+        properties: ["openFile"],
+      });
+      if (result.canceled) return;
+      const exe = result.filePaths[0];
+      if (game(id).ready) throw Error("游戏已安装，重新定位请在游戏设置中操作");
+      if (
+        expected &&
+        path.basename(exe).toLowerCase() !== expected.toLowerCase()
+      ) {
+        const ok = await dialog.showMessageBox(win, {
+          type: "warning",
+          message: "所选文件与预期的 " + expected + " 不同，仍要绑定？",
+          detail: exe,
+          buttons: ["取消", "确认绑定"],
+          cancelId: 0,
+          defaultId: 0,
+        });
+        if (ok.response !== 1) return;
+      }
+      return handle("save", {
+        ...state.items[id],
+        id,
+        name: g.name,
+        exe,
+        launcher: g.official ? g.launcher : undefined,
+      });
+    }
+    case "uninstall": {
+      if (busy(id)) throw Error("请先完成或取消下载");
+      if (!g.ready) throw Error("游戏文件不存在，请重新定位");
+      const root = managedRoot(home, g);
+      if (!root) {
+        await shell.openExternal("ms-settings:appsfeatures");
+        return "system";
+      }
+      const binding = state.items[id];
+      const validate = () =>
+        validateRemoval(home, g, [
+          process.execPath,
+          process.env.PORTABLE_EXECUTABLE_FILE,
+          ...Object.entries(state.items).flatMap(([key, b]) => [
+            ...(key === id ? [] : [b.exe, b.directRoot, b.originalExe]),
+            b.launcher,
+            b.bg,
+            b.iconPath,
+          ]),
+          ...Object.values(locations).flatMap((x) => [x.exe, x.launcher]),
+        ]);
+      uninstalling.add(id);
+      try {
+        validate();
+        const result = await dialog.showMessageBox(win, {
+          type: "warning",
+          message:
+            "卸载 " +
+            g.name +
+            (g.custom ? "" : g.region === "global" ? " · 外服" : " · 国服") +
+            "？",
+          detail:
+            "请先退出游戏并备份存档。将以下专用目录整体移到回收站，包含全部版本、缓存和目录内的存档。保留游戏库条目和原安装。\n\n" +
+            root,
+          buttons: ["取消", "卸载游戏"],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (result.response !== 1) return;
+        await shell.trashItem(validate());
+        state.items[id] = detach(binding);
+        jobs.delete(id);
+        delete remote[g.biz || id];
+        polls.delete(id);
+        write();
+      } finally {
+        uninstalling.delete(id);
+      }
+      break;
     }
     case "select":
       state.last = id;
@@ -614,6 +718,7 @@ async function handle(action, a = {}) {
       return shell.openExternal(p.href);
     }
     case "folder":
+      if (!g.ready && !g.official) throw Error("请先定位游戏");
       return shell.showItemInFolder(g.ready ? g.exe : g.launcher);
     case "start": {
       if (busy(id)) throw Error("请先完成或取消更新");
@@ -702,6 +807,7 @@ async function handle(action, a = {}) {
     case "pause":
     case "cancel":
     case "resume": {
+      if (uninstalling.has(id)) throw Error("正在卸载");
       const j = jobs.get(id);
       if (!j) break;
       if (action === "cancel" && j.view.status === "error")

@@ -151,59 +151,115 @@ module.exports = async (w, app) => {
       await click(".servers button:last-child");
       await click('[data-choice="genshin-global"]');
       await wait(900);
-      await click(".pin");
-      await click("nav button:nth-child(2)");
-      await js(
-        `const mode=document.querySelector('[data-game="rail"] .mode'); mode.value='quiet'; mode.dispatchEvent(new Event('change'))`,
-      );
-      await wait(750);
       const result = await js("window.luna.call('load')");
       const global = result.rows.find((x) => x.id === "genshin-global");
       if (
-        !global?.frequent ||
+        !global ||
+        global.plays ||
         global.launcher ||
         global.exe ||
-        global.site ||
-        global.region !== "global" ||
-        result.rows.find((x) => x.id === "genshin")?.mode !== "auto"
+        global.site !== "https://genshin.hoyoverse.com/" ||
+        global.region !== "global"
       )
         throw Error("region isolation failed");
-      if (result.rows.find((x) => x.id === "rail")?.mode !== "quiet")
-        throw Error("quiet failed");
-      await wait(5200);
+      const check = async (condition, message) => {
+        if (!(await js(condition))) throw Error(message);
+      };
+      await check(
+        "!!document.querySelector('.locate') && document.querySelector('.launch').textContent.includes('下载游戏')",
+        "missing install/locate",
+      );
+      await check(
+        "!!document.querySelector('[data-rail=genshin-global].selected')",
+        "hidden selection",
+      );
+      await click(".swap");
+      await check(
+        "!!document.querySelector('[data-rail=genshin].selected')",
+        "region switch failed",
+      );
+      await click(".swap");
+      await wait(2200);
       await paint();
       fs.writeFileSync(
-        "work/groups.png",
+        "work/rc4-home.png",
         (await w.webContents.capturePage()).resize({ width: 960 }).toPNG(),
       );
-      await click(".filters button:nth-child(4)");
-      if (
-        !(await js(
-          "document.querySelector('[data-game=rail]')!==null&&document.querySelectorAll('.tile').length===1",
-        ))
-      )
-        throw Error("quiet filter failed");
-      await click(".filters button:first-child");
-      await js(
-        "const filter=document.querySelector('.filters select');filter.value='global';filter.dispatchEvent(new Event('change'))",
+      w.setSize(960, 620);
+      await click(".more");
+      await check(
+        "document.querySelectorAll('[data-rail]').length>5",
+        "expand failed",
       );
+      await js("document.querySelector('.rail').scrollTop=600");
+      await click(".more");
+      await check(
+        "document.querySelectorAll('[data-rail]').length===5 && document.querySelector('aside').getBoundingClientRect().height<410 && document.querySelector('.rail').scrollTop===0 && !!document.querySelector('[data-rail=genshin-global].selected')",
+        "collapse failed",
+      );
+      w.setSize(1280, 760);
+      await click("nav button:nth-child(2)");
+      await click("[data-region=all]");
+      await wait(1000);
       await paint();
-      log(
-        await js(
-          "Array.from(document.querySelectorAll('.tile'),x=>x.dataset.game+' '+x.className).join(',')",
-        ),
+      await check(
+        "!document.querySelector('.mode,.pin') && !!document.querySelector('[data-game=genshin] .region') && !document.querySelector('[data-game=rail] .region')",
+        "library density",
       );
-      if (
-        !(await js(
-          "document.querySelectorAll('.tile').length===1&&document.querySelector('.tile').dataset.game==='genshin-global'",
-        ))
-      )
-        throw Error("region filter failed");
+      fs.writeFileSync(
+        "work/groups.png",
+        (await w.webContents.capturePage()).resize({ width: 1060 }).toPNG(),
+      );
+      await click("[data-game=genshin] .manage");
+      await check("!!document.querySelector('.danger')", "missing uninstall");
+      await click("form button:first-of-type");
+      await click("[data-region=global]");
+      await check(
+        "document.querySelectorAll('.tile').length===1 && !!document.querySelector('[data-game=genshin-global]')",
+        "region filter failed",
+      );
       await click(".tile button");
       await click("header > button:first-of-type");
       await click("label.entry input[type=checkbox]");
       if (!(await js("window.luna.call('load').then(x=>x.reduced)")))
         throw Error("motion preference failed");
+      // Real IPC, isolated test profile. No process is launched or uninstalled.
+      const { dialog, shell } = require("electron");
+      const fixture = require("node:path").join(
+        app.getPath("userData"),
+        "GenshinImpact.exe",
+      );
+      fs.writeFileSync(fixture, "fixture");
+      const open = dialog.showOpenDialog,
+        external = shell.openExternal;
+      let target;
+      try {
+        dialog.showOpenDialog = async () => ({
+          canceled: false,
+          filePaths: [fixture],
+        });
+        shell.openExternal = async (url) => {
+          target = url;
+        };
+        const linked = await js(
+          "window.luna.call('locate',{id:'genshin-global'})",
+        );
+        const row = linked.rows.find((x) => x.id === "genshin-global");
+        if (!row.ready || row.exe !== fixture || row.managedInstall)
+          throw Error("locate failed");
+        const collision = await js(
+          "window.luna.call('save',{id:'genshin',name:'test',exe:" +
+            JSON.stringify(fixture) +
+            "}).then(()=>false,e=>String(e).includes('国服和外服'))",
+        );
+        if (!collision) throw Error("shared EXE accepted");
+        await js("window.luna.call('uninstall',{id:'genshin-global'})");
+        if (target !== "ms-settings:appsfeatures" || !fs.existsSync(fixture))
+          throw Error("external uninstall failed");
+      } finally {
+        dialog.showOpenDialog = open;
+        shell.openExternal = external;
+      }
       log("UX OK");
     }
     log("OK");

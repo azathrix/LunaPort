@@ -180,7 +180,7 @@ aside {
   position: absolute;
   left: 17px;
   top: 78px;
-  bottom: 18px;
+  max-height: calc(100vh - 96px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -193,7 +193,10 @@ aside {
   width: 68px;
 }
 .rail {
-  overflow: auto;
+  overflow: hidden auto;
+  min-height: 0;
+  width: 50px;
+  position: relative;
   scrollbar-width: none;
   padding: 4px;
   display: flex;
@@ -238,7 +241,6 @@ em {
   border-radius: 50%;
 }
 .add {
-  margin-top: auto;
   background: #ffffff10;
   color: white;
   border: 1px dashed #ffffff60;
@@ -539,14 +541,10 @@ form input {
   margin: 0 0 20px;
 }
 .filters button,
-.servers button,
-.filters select {
+.servers button {
   font-size: 13px;
   padding: 8px 14px;
   border-radius: 20px;
-}
-.filters small {
-  opacity: 0.78;
 }
 .current,
 .lit,
@@ -563,7 +561,6 @@ form input {
   width: 100%;
 }
 .region,
-.mode,
 .os {
   font:
     600 12px "Segoe UI",
@@ -577,19 +574,64 @@ form input {
   padding: 5px 9px;
   backdrop-filter: blur(10px);
 }
-.mode {
+.tile .manage {
   position: absolute;
-  right: 11px;
-  top: 11px;
-  cursor: pointer;
-  max-width: 124px;
-}
-.mode.lit {
-  color: #ffe3a2;
-}
-.mode option {
-  background: #151a35;
+  top: 10px;
+  right: 10px;
+  width: 32px;
+  height: 30px;
+  padding: 0;
   color: white;
+  opacity: 0;
+  background: #0c1425bb;
+  backdrop-filter: blur(10px);
+}
+.tile:hover .manage,
+.tile:focus-within .manage {
+  opacity: 1;
+}
+.tile .manage:hover {
+  background: #101731;
+}
+.tile .card {
+  align-items: flex-end;
+  gap: 11px;
+}
+.tile .card div {
+  margin-bottom: 4px;
+}
+.tile .badge {
+  width: 42px;
+  height: 42px;
+}
+.tile .card strong {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.tile .card p {
+  margin: 3px 0 0;
+  font-size: 12px;
+}
+.tile .available {
+  color: var(--accent);
+}
+.tile .card:after {
+  background: linear-gradient(transparent 29%, #080f2017 44%, #080d20ee 96%);
+}
+.danger {
+  color: #ffb5b5;
+}
+form .row strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+@media (hover: none) {
+  .tile .manage {
+    opacity: 1;
+  }
 }
 .region.cn {
   color: #ffe3ae;
@@ -639,8 +681,14 @@ footer .launch {
   overflow: hidden;
   position: relative;
 }
-footer .pin.lit {
-  color: #ffe3a3;
+footer .actions .swap {
+  color: #ffe3ae;
+}
+footer .actions .swap.global {
+  color: #91f3ff;
+}
+.more svg {
+  transition: transform 0.2s;
 }
 .more {
   color: white;
@@ -650,6 +698,9 @@ footer .pin.lit {
 .more[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
+.rail button {
+  animation: appear 0.16s ease-out;
+}
 .rail button:hover {
   transform: translateY(-2px);
   box-shadow: 0 3px 12px #0006;
@@ -657,27 +708,19 @@ footer .pin.lit {
 .rail button.selected {
   box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 45%, transparent);
 }
-.rail .rail-leave-active,
 .tiles-leave-active {
-  position: absolute;
+  display: none;
   pointer-events: none;
 }
-.rail-move,
 .tiles-move {
   transition: transform 0.32s cubic-bezier(0.2, 0.7, 0.25, 1);
 }
-.rail-enter-active,
-.tiles-enter-active,
-.rail-leave-active,
-.tiles-leave-active {
+.tiles-enter-active {
   transition:
     opacity 0.18s,
     transform 0.22s;
 }
-.rail-enter-from,
-.tiles-enter-from,
-.rail-leave-to,
-.tiles-leave-to {
+.tiles-enter-from {
   opacity: 0;
   transform: scale(0.94);
 }

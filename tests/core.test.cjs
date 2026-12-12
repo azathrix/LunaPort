@@ -202,22 +202,31 @@ test("共享启动器不等于游戏已安装，保留手动选择和移除记�
   state.membership.rail = true;
   assert.deepEqual(ids(), ["rail", "azur", "silver"]);
 });
-test("常玩按近 30 天启动计数，手动分组优先且区服独立", () => {
+test("近 30 天按实际启动计数，忽略历史手动分组，区服独立", () => {
   const { activity, record } = require("../core/library.cjs");
-  const s = {},
+  const s = {
+      activity: {
+        rail: { mode: "quiet", launches: [] },
+        "rail-global": { mode: "pin", launches: [] },
+      },
+    },
     day = 86400000;
   for (const n of [1, 2, 3]) record(s, "rail", "launch", day * n);
-  assert.equal(activity(s, "rail", 4 * day).frequent, true);
-  assert.equal(activity(s, "rail", 31 * day).frequent, false);
-  assert.equal(activity(s, "rail-global", 4 * day).plays, 0);
-  assert.equal(record(s, "rail", "quiet", 4 * day).frequent, false);
-  assert.equal(record(s, "rail", "auto", 4 * day).frequent, true);
-  assert.equal(record(s, "rail-global", "pin", 4 * day).frequent, true);
-  assert.equal(
-    activity(JSON.parse(JSON.stringify(s)), "rail-global", 100 * day).frequent,
-    true,
-  );
+  assert.deepEqual(activity(s, "rail", 4 * day), {
+    plays: 3,
+    lastPlay: 3 * day,
+  });
+  assert.equal(activity(s, "rail", 31 * day).plays, 2);
+  assert.deepEqual(activity(s, "rail-global", 4 * day), {
+    plays: 0,
+    lastPlay: 0,
+  });
+  assert.deepEqual(activity(JSON.parse(JSON.stringify(s)), "rail", 100 * day), {
+    plays: 0,
+    lastPlay: 0,
+  });
   assert.throws(() => record(s, "rail", "invalid"));
+  assert.throws(() => record(s, "rail", "pin"));
 });
 test("双端原神独立扫描，海外版不继承国服启动器或更新分支", (t) => {
   const { games } = require("../core/catalog.cjs");
@@ -235,7 +244,11 @@ test("双端原神独立扫描，海外版不继承国服启动器或更新分�
   assert.notEqual(found.genshin.exe, found["genshin-global"].exe);
   assert.equal(found["genshin-global"].launcher, undefined);
   for (const game of games.filter((x) => x.region === "global")) {
-    assert.equal(game.site, undefined);
+    assert.match(game.site, /^https:\/\//);
+    assert.notEqual(
+      new URL(game.site).hostname,
+      new URL(games.find((x) => x.id === game.id.slice(0, -7)).site).hostname,
+    );
     if (game.biz) assert.match(game.biz, /_global$/);
   }
 });
