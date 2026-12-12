@@ -18,6 +18,13 @@ export async function latest(request, current = "") {
   const signal = AbortSignal.timeout(15000);
   const preview = current.includes("-rc.");
   const res = await request(api + "?per_page=100", { signal });
+  if (
+    res.status === 429 ||
+    (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0")
+  ) {
+    const reset = Number(res.headers.get("x-ratelimit-reset"));
+    throw Error("GitHub rate limit" + (reset > 0 ? " " + reset : ""));
+  }
   if (!res.ok) throw Error("GitHub HTTP " + res.status);
   const list = await res.json();
   if (!Array.isArray(list)) throw Error("Invalid response");
