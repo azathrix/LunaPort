@@ -438,6 +438,25 @@ form {
   overflow: auto;
   max-height: 95vh;
 }
+.picker {
+  width: min(720px, 90vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.picker .grid {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.picker .card {
+  padding: 12px 16px;
+}
+.picker .find input {
+  margin: 0;
+}
+.picker .custom {
+  align-self: flex-start;
+}
 form label {
   display: block;
   color: #d1d8ea;

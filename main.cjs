@@ -12,6 +12,7 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { randomUUID } = require("node:crypto");
 const {
+  library,
   games,
   file,
   scan,
@@ -65,7 +66,7 @@ function send(name, value) {
 }
 function list() {
   return [
-    ...games,
+    ...library(state, locations),
     ...Object.keys(state.items)
       .filter((k) => k.startsWith("local-"))
       .map((id) => ({
@@ -146,29 +147,43 @@ async function snapshot() {
   );
   return {
     rows,
+    available: games
+      .filter((x) => !rows.some((r) => r.id === x.id))
+      .map(({ id, name, en, brand, color }) => ({
+        id,
+        name,
+        en,
+        brand,
+        color,
+      })),
     managed: !!state.managed,
     auto: state.auto,
     art: state.art,
     lang: state.lang,
-    last: state.last,
+    last: rows.some((x) => x.id === state.last)
+      ? state.last
+      : rows[0]?.id || "",
     version: app.getVersion(),
   };
 }
 async function check() {
   let errors = [];
-  const wuwa = game("wuwa");
+  const members = list();
+  const wuwa = members.some((x) => x.id === "wuwa") && game("wuwa");
   for (const x of games) delete remote[x.biz || x.id];
   for (const id of polls.keys()) delete remote[id];
   polls.clear();
   await Promise.all([
-    Promise.all([kuro.current(), kuro.installed(wuwa.exe)])
-      .then(([data, local]) => {
-        remote.wuwa = { ...data, local };
-      })
-      .catch((e) => errors.push("鸣潮 " + e.message)),
-    branches()
-      .then((data) => Object.assign(remote, data))
-      .catch((e) => errors.push("HoYoPlay " + e.message)),
+    wuwa &&
+      Promise.all([kuro.current(), kuro.installed(wuwa.exe)])
+        .then(([data, local]) => {
+          remote.wuwa = { ...data, local };
+        })
+        .catch((e) => errors.push("鸣潮 " + e.message)),
+    members.some((x) => x.biz) &&
+      branches()
+        .then((data) => Object.assign(remote, data))
+        .catch((e) => errors.push("HoYoPlay " + e.message)),
     ...Object.entries(state.items)
       .filter(([, b]) => b.source)
       .map(async ([id, b]) => {
@@ -273,6 +288,14 @@ async function handle(action, a = {}) {
   if (action === "check") return check();
   if (action === "scan") {
     locations = scan(roots);
+    return snapshot();
+  }
+  if (action === "add") {
+    if (!games.some((x) => x.id === a.id)) throw Error("未知游戏");
+    state.membership ??= {};
+    state.membership[a.id] = true;
+    state.last = a.id;
+    write();
     return snapshot();
   }
   if (action === "prefs") {
@@ -406,12 +429,17 @@ async function handle(action, a = {}) {
       return;
     }
     case "remove":
-      if (!g.custom || busy(id)) throw Error("无法移除，请检查下载任务");
-      delete state.items[id];
+      if (busy(id)) throw Error("无法移除，请检查下载任务");
+      if (g.custom) delete state.items[id];
+      else {
+        state.membership ??= {};
+        state.membership[id] = false;
+        media.delete(id);
+      }
       delete remote[id];
       polls.delete(id);
       jobs.delete(id);
-      state.last = "genshin";
+      if (state.last === id) state.last = list()[0]?.id || "";
       write();
       break;
     case "download":
@@ -447,7 +475,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else
   app.whenReady().then(() => {
     if (file(db)) state = JSON.parse(fs.readFileSync(db, "utf8"));
-    locations = scan(roots);
+    locations = scan(smoke && process.env.LUNAPORT_EMPTY === "1" ? [] : roots);
     protocol.handle("media", (req) => {
       const p = media.get(new URL(req.url).pathname.slice(1));
       return p

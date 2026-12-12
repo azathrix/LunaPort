@@ -34,7 +34,7 @@ function scan(roots) {
             if (!["EACCES", "EPERM", "ENOTDIR"].includes(e.code)) throw e;
           }
         }
-      return [g.id, { exe: find(g.exe), launcher }];
+      return [g.id, { exe: find(g.exe), launcher, marker: find(g.marker) }];
     }),
   );
 }
@@ -92,4 +92,21 @@ async function news(id) {
     .slice(0, 8)
     .map(({ title, date, link }) => ({ title, date, link }));
 }
-module.exports = { games, file, compare, scan, version, branches, news };
+// 共享启动器只能说明平台存在，不能证明旗下每款游戏都已安装。
+function library(state, locations) {
+  return games.filter(({ id }) => {
+    const choice = state.membership?.[id];
+    if (typeof choice === "boolean") return choice;
+    return state.items[id] || locations[id]?.exe || locations[id]?.marker;
+  });
+}
+module.exports = {
+  library,
+  games,
+  file,
+  compare,
+  scan,
+  version,
+  branches,
+  news,
+};

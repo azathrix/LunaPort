@@ -185,3 +185,20 @@ test("清单生成及跨版本复用不会改写旧版", async (t) => {
   fs.writeFileSync(q, "changed");
   assert.deepEqual(fs.readFileSync(p), bytes);
 });
+test("共享启动器不等于游戏已安装，保留手动选择和移除记录", (t) => {
+  const { library } = require("../core/catalog.cjs");
+  const root = fixture(t);
+  fs.mkdirSync(path.join(root, "HoYoPlay"));
+  fs.writeFileSync(path.join(root, "HoYoPlay/launcher.exe"), "");
+  const state = { items: {} };
+  const ids = () => library(state, scan([root])).map((x) => x.id);
+  assert.deepEqual(ids(), []);
+  fs.mkdirSync(path.join(root, "Star Rail Game"));
+  fs.writeFileSync(path.join(root, "Star Rail Game/StarRail.exe"), "");
+  assert.deepEqual(ids(), ["rail"]);
+  state.items.azur = { name: "原有手动绑定" };
+  state.membership = { rail: false, silver: true };
+  assert.deepEqual(ids(), ["azur", "silver"]);
+  state.membership.rail = true;
+  assert.deepEqual(ids(), ["rail", "azur", "silver"]);
+});

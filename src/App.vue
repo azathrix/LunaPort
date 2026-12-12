@@ -55,6 +55,7 @@ type Game = {
 };
 type State = {
   rows: Game[];
+  available: Pick<Game, "id" | "name" | "brand" | "en" | "color">[];
   last: string;
   managed: boolean;
   auto: boolean;
@@ -66,6 +67,7 @@ type State = {
 const api = (window as any).luna;
 const data = ref<State>({
   rows: [],
+  available: [],
   managed: false,
   auto: true,
   art: true,
@@ -78,6 +80,41 @@ const tab = ref(0),
   query = ref(""),
   msg = ref(""),
   checking = ref(false);
+const picking = ref(false),
+  search = ref(""),
+  loaded = ref(false);
+const choices = computed(() =>
+  data.value.available.filter((x) =>
+    (x.name + x.brand + x.en)
+      .toLowerCase()
+      .includes(search.value.trim().toLowerCase()),
+  ),
+);
+function openPicker() {
+  search.value = "";
+  picking.value = true;
+}
+async function add(id: string) {
+  const r = await refresh("add", { id });
+  if (!r) return;
+  picking.value = false;
+  selected.value = id;
+  tab.value = 0;
+  query.value = "";
+  if (data.value.auto) void check(true);
+}
+async function scanGames() {
+  const ids = new Set(data.value.rows.map((x) => x.id));
+  const r = await refresh("scan");
+  if (!r) return;
+  const added = data.value.rows.filter((x) => !ids.has(x.id));
+  notify(
+    added.length
+      ? t("已添加 ", "Added ") + added.map((x) => x.name).join("、")
+      : t("没有发现新游戏", "No new games found"),
+  );
+  if (added.length && data.value.auto) void check(true);
+}
 const draft = ref<Partial<Game> | null>(null);
 const g = computed(
   () =>
@@ -137,6 +174,7 @@ async function choose(x: Game) {
   await call("select", { id: x.id });
 }
 function edit(x?: Game) {
+  picking.value = false;
   draft.value = x ? { ...x } : { name: "" };
 }
 async function save() {
@@ -155,7 +193,7 @@ async function remove() {
     )
   )
     return;
-  if (await refresh("remove")) {
+  if (await refresh("remove", { id: draft.value?.id })) {
     draft.value = null;
     selected.value = data.value.last;
   }
@@ -172,6 +210,7 @@ async function pick(field: "exe" | "launcher" | "bg") {
   }
 }
 function drop(e: DragEvent) {
+  picking.value = false;
   const f = e.dataTransfer?.files[0];
   if (f && /\.exe$/i.test(f.name))
     draft.value = { exe: api.path(f), name: f.name.slice(0, -4) };
@@ -232,7 +271,7 @@ watch(
     news.value = [];
     if (x?.gameId) {
       const n = await call("news", { id: x.id });
-      if (n && x.id === g.value.id) news.value = n;
+      if (n && x.id === g.value?.id) news.value = n;
     }
   },
 );
@@ -244,12 +283,13 @@ onMounted(async () => {
   });
   await refresh();
   selected.value = data.value.last;
-  api.ready(data.value.rows.length);
+  loaded.value = true;
+  api.ready(data.value.rows.length + data.value.available.length);
   if (data.value.auto) void check(true);
 });
 </script>
 <template>
-  <div v-if="!g" class="boot">
+  <div v-if="!loaded" class="boot">
     <img class="portrait" src="/avatar.png" /><img
       class="wordmark"
       src="/logo.png"
@@ -257,14 +297,17 @@ onMounted(async () => {
     />
   </div>
   <main
-    v-if="g"
-    :style="{ '--accent': g.color }"
+    v-if="loaded"
+    :style="{ '--accent': g?.color || '#ffe0a1' }"
     @dragover.prevent
     @drop.prevent="drop"
-    @keydown.esc="draft = null"
+    @keydown.esc="
+      draft = null;
+      picking = false;
+    "
   >
     <video
-      v-if="g.picture && /\.(mp4|webm)$/i.test(g.bg || '')"
+      v-if="g?.picture && /\.(mp4|webm)$/i.test(g.bg || '')"
       :key="art"
       class="wall"
       :src="art"
@@ -308,7 +351,7 @@ onMounted(async () => {
         <button
           v-for="x in data.rows"
           :title="x.name"
-          :class="{ selected: x.id === g.id && !tab }"
+          :class="{ selected: x.id === g?.id && !tab }"
           @click="choose(x)"
           :style="{ '--tile': x.color }"
         >
@@ -316,11 +359,36 @@ onMounted(async () => {
           ><em v-if="x.update" />
         </button>
       </div>
-      <button class="add" @click="edit()" :title="t('添加游戏', 'Add game')">
+      <button
+        class="add"
+        @click="openPicker"
+        :title="t('添加游戏', 'Add game')"
+      >
         <Plus />
       </button>
     </aside>
-    <section v-if="!tab" class="hero" :key="g.id">
+    <section v-if="!g && tab !== 3" class="hero">
+      <div class="title">
+        <small>✦　LUNAPORT</small>
+        <h1>{{ t("我的游戏", "My games") }}</h1>
+        <p>
+          {{
+            t(
+              "扫描已安装的游戏，或从目录中挑选想玩的游戏。",
+              "Scan your PC or choose a game to add.",
+            )
+          }}
+        </p>
+        <div class="row">
+          <button class="primary" @click="scanGames">
+            <ScanLine />{{ t("扫描本机", "Scan PC") }}</button
+          ><button @click="openPicker">
+            <Plus />{{ t("添加游戏", "Add game") }}
+          </button>
+        </div>
+      </div>
+    </section>
+    <section v-else-if="!tab && g" class="hero" :key="g.id">
       <div v-show="!art.startsWith('https:')" class="title">
         <small>✦　{{ g.en }}</small>
         <h1>{{ g.name }}</h1>
@@ -394,15 +462,8 @@ onMounted(async () => {
               v-model="query"
               :placeholder="t('搜索游戏或厂商', 'Search')"
           /></label>
-          <button
-            @click="
-              refresh('scan').then(
-                (r) => r && notify(t('扫描完成', 'Scan complete')),
-              )
-            "
-          >
-            <ScanLine />{{ t("扫描", "Scan") }}</button
-          ><button class="primary" @click="edit()">
+          <button @click="scanGames"><ScanLine />{{ t("扫描", "Scan") }}</button
+          ><button class="primary" @click="openPicker">
             <Plus />{{ t("添加游戏", "Add game") }}
           </button></template
         >
@@ -529,6 +590,52 @@ onMounted(async () => {
         <p>LunaPort　{{ data.version }}　 ·　GPL-3.0</p>
       </template>
     </section>
+    <div class="veil" v-if="picking" @mousedown.self="picking = false">
+      <form class="picker" @submit.prevent>
+        <div class="row">
+          <h2>{{ t("添加游戏", "Add game") }}</h2>
+          <span class="fill"></span
+          ><button type="button" @click="picking = false"><X /></button>
+        </div>
+        <label class="find"
+          ><Search /><input
+            autofocus
+            v-model="search"
+            :placeholder="t('搜索游戏或厂商', 'Search games or publishers')"
+        /></label>
+        <div class="grid">
+          <button
+            type="button"
+            v-for="x in choices"
+            :key="x.id"
+            :data-choice="x.id"
+            class="card"
+            :style="{ '--tile': x.color }"
+            @click="add(x.id)"
+          >
+            <span>{{ x.name[0] }}</span>
+            <div>
+              <strong>{{ x.name }}</strong>
+              <p>{{ x.brand }}</p>
+            </div>
+            <Plus />
+          </button>
+        </div>
+        <p v-if="!choices.length">
+          {{
+            t(
+              "没有其他匹配的游戏，可手动添加本地程序。",
+              "No more matches. Add a local game below.",
+            )
+          }}
+        </p>
+        <button type="button" class="custom primary" @click="edit()">
+          <FolderOpen />{{
+            t("自定义游戏 · EXE 或清单", "Custom game · EXE or manifest")
+          }}
+        </button>
+      </form>
+    </div>
     <div class="veil" v-if="draft" @mousedown.self="draft = null">
       <form @submit.prevent="save">
         <div class="row">
@@ -590,10 +697,14 @@ onMounted(async () => {
             "
           >
             <FileUp />{{ t("导入配置", "Import") }}</button
-          ><template v-if="draft.custom"
+          ><template v-if="draft.id"
             ><button type="button" @click="remove">
               {{ t("移除", "Remove") }}</button
-            ><button type="button" @click="call('export', { id: draft.id })">
+            ><button
+              v-if="draft.custom"
+              type="button"
+              @click="call('export', { id: draft.id })"
+            >
               {{ t("导出配置", "Export") }}
             </button></template
           ><span class="fill"></span
