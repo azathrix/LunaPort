@@ -27,6 +27,7 @@ const { activity, record } = require("./core/library.cjs");
 const kuro = require("./core/kuro.cjs");
 const { Worker } = require("node:worker_threads");
 const { entrypoints } = require("./core/direct.cjs");
+const { pathsFor } = require("./core/storage.cjs");
 const { latest } = require("./site/releases.mjs");
 const launcher = require("./core/launcher.cjs");
 let candidate,
@@ -39,6 +40,16 @@ if (smoke || probe) {
 }
 const home = app.getPath("userData"),
   db = path.join(home, "library.json");
+const defaults = {
+  gamesDir: path.join(app.getPath("home"), "Games", "LunaPort"),
+  cacheDir: path.join(app.getPath("temp"), "LunaPort", "Downloads"),
+};
+function storage() {
+  return {
+    gamesDir: state.gamesDir || defaults.gamesDir,
+    cacheDir: state.cacheDir || defaults.cacheDir,
+  };
+}
 const roots = "CDEFGHIJKLMNOPQRSTUVWXYZ"
   .split("")
   .map((x) => x + ":/")
@@ -196,6 +207,7 @@ async function snapshot() {
     last: rows.some((x) => x.id === state.last)
       ? state.last
       : rows[0]?.id || "",
+    ...storage(),
     version: app.getVersion(),
     launcherAuto: state.launcherAuto !== false,
     startupCheck: !smoke && !probe,
@@ -204,17 +216,26 @@ async function snapshot() {
 async function check(ids) {
   let errors = [];
   const members = list().filter((x) => ids.includes(x.id));
-  const wuwa = members.some((x) => x.id === "wuwa") && game("wuwa");
+  const waves = members.filter((x) => ["wuwa", "wuwa-global"].includes(x.id));
   for (const x of games) delete remote[x.biz || x.id];
   for (const id of polls.keys()) delete remote[id];
   polls.clear();
   await Promise.all([
-    wuwa &&
-      Promise.all([kuro.current(), kuro.installed(wuwa.exe)])
+    ...waves.map(({ id }) => {
+      const row = game(id);
+      return Promise.all([
+        kuro.current(id),
+        row.directRoot ? undefined : kuro.installed(row.exe),
+      ])
         .then(([data, local]) => {
-          remote.wuwa = { ...data, local };
+          if (state.items[id]?.directRoot || game(id).exe !== row.exe)
+            local = undefined;
+          remote[id] = { ...data, local };
         })
-        .catch((e) => errors.push("鸣潮 " + e.message)),
+        .catch((e) =>
+          errors.push((id === "wuwa" ? "鸣潮国服 " : "鸣潮外服 ") + e.message),
+        );
+    }),
     members.some((x) => x.biz && x.region === "global") &&
       branches(true)
         .then((data) => Object.assign(remote, data))
@@ -238,7 +259,7 @@ async function check(ids) {
   ]);
   if (firstCheck && state.managed && !smoke && !probe) {
     for (const id of polls.keys())
-      if (ids.includes(id) && game(id).update) enqueue(id);
+      if (ids.includes(id) && game(id).ready && game(id).update) enqueue(id);
   }
   firstCheck = false;
   return { ...(await snapshot()), errors };
@@ -265,9 +286,11 @@ function runDirect(id, j) {
       workerData: {
         direct: true,
         root: j.root,
+        cache: j.cache,
         game: {
           id,
           biz: g.biz,
+          branchId: g.branchId,
           region: g.region,
           local: g.local,
           exe: g.ready ? g.exe : undefined,
@@ -279,60 +302,17 @@ function runDirect(id, j) {
     worker.once("error", reject);
     worker.once("exit", () => {
       signal.removeEventListener("abort", stop);
-      reject(Error("独立下载任务已结束"));
+      reject(Error("下载任务已结束"));
     });
     worker.on("message", async (msg) => {
       try {
         if (signal.aborted) return;
         if (msg.error) throw Error(msg.error);
         if (msg.meta) {
-          const { version, total, count, remaining } = msg.meta;
-          j.view.total = total;
+          j.view.total = msg.meta.total;
           j.view.done = 0;
-          j.view.stage = "confirm";
-          j.emit();
-          if (j.approved !== version) {
-            const stats = await fs.promises.statfs(path.dirname(j.root));
-            const gb = (n) => (n / 1024 ** 3).toFixed(1) + " GiB";
-            if (remaining > stats.bavail * stats.bsize)
-              throw Error("磁盘空间不足，还需约 " + gb(remaining));
-            if (signal.aborted) return;
-            const choice = await dialog.showMessageBox(win, {
-              type: "question",
-              message:
-                g.name +
-                " · " +
-                (g.region === "global" ? "外服" : "国服") +
-                " " +
-                version +
-                " 独立安装（实验性）",
-              detail: [
-                "清单共 " + count + " 个文件，完整大小 " + gb(total) + "。",
-                g.id === "wuwa"
-                  ? "高清 HD 资源"
-                  : g.id === "hi3"
-                    ? "游戏本体及 ASB 资源"
-                    : "游戏本体及中文语音",
-                j.root,
-                "校验并复用匹配的本地文件，其余从官方 CDN 下载。不会删除旧版本。请先退出游戏，完成后手动启动。",
-              ].join("\n"),
-              buttons: ["取消", "开始下载"],
-              defaultId: 0,
-              cancelId: 0,
-            });
-            if (signal.aborted) return;
-            if (choice.response !== 1) {
-              j.view.status = "cancelled";
-              j.view.stage = "";
-              stop();
-              resolve();
-              return;
-            }
-            j.approved = version;
-          }
           j.view.stage = "install";
           j.emit();
-          worker.postMessage("install");
         } else if (msg.exe) {
           assertExe(msg.exe);
           const prev = state.items[id];
@@ -341,7 +321,11 @@ function runDirect(id, j) {
             exe: msg.exe,
             local: msg.version,
             directRoot: j.root,
-            originalExe: prev?.originalExe || g.exe,
+            originalExe: prev?.directRoot
+              ? prev.originalExe
+              : g.ready
+                ? g.exe
+                : undefined,
           };
           try {
             write();
@@ -378,7 +362,7 @@ async function pump() {
       j.emit();
       let last = 0;
       try {
-        if (j.root) {
+        if (j.direct) {
           j.view.stage = "manifest";
           j.emit();
           await runDirect(id, j);
@@ -386,9 +370,9 @@ async function pump() {
         }
         const b = state.items[id];
         const exe = await install(
-          path.join(home, "packages", id),
+          j.root,
           j.m,
-          b.local,
+          file(b.exe) ? b.local : undefined,
           j.controller.signal,
           (n) => {
             j.view.done = n;
@@ -397,10 +381,26 @@ async function pump() {
               j.emit();
             }
           },
+          fetch,
+          j.cache,
         );
         j.controller.signal.throwIfAborted();
-        state.items[id] = { ...b, exe, local: j.m.version };
-        write();
+        state.items[id] = {
+          ...b,
+          exe,
+          local: j.m.version,
+          packageRoot: j.root,
+          originalExe:
+            b.packageRoot || managedRoot(home, game(id))
+              ? b.originalExe
+              : b.exe,
+        };
+        try {
+          write();
+        } catch (e) {
+          state.items[id] = b;
+          throw e;
+        }
         j.view.status = "done";
       } catch (e) {
         if (!j.controller.signal.aborted) {
@@ -416,13 +416,17 @@ async function pump() {
     running = false;
   }
 }
-function enqueue(id, root) {
-  const m = root ? { total: 1 } : polls.get(id);
+function enqueue(id) {
+  const g = game(id);
+  const m = g.direct ? { total: 1 } : polls.get(id);
   if (!m || busy(id)) return;
+  const { root, cache } = pathsFor(g, storage(), home);
   const j = {
     m,
     root,
-    view: { status: "queued", done: 0, total: m.total },
+    cache,
+    direct: g.direct,
+    view: { status: "queued", done: 0, total: m.total, root },
     emit: () => send("progress", { id, ...j.view }),
   };
   jobs.set(id, j);
@@ -444,6 +448,34 @@ function assertExe(p) {
     throw Error("请选择有效的本地 EXE");
 }
 async function handle(action, a = {}) {
+  if (action === "project") {
+    if (a === "github")
+      return shell.openExternal("https://github.com/azathrix/LunaPort");
+    if (a === "website")
+      return shell.openExternal("https://azathrix.github.io/LunaPort/");
+    throw Error("未知链接");
+  }
+  if (action === "storage") {
+    const key = a.key;
+    if (!["gamesDir", "cacheDir"].includes(key)) throw Error("未知目录");
+    let dir = defaults[key];
+    if (!a.reset) {
+      const result = await dialog.showOpenDialog(win, {
+        title: key === "gamesDir" ? "游戏安装目录" : "下载缓存目录",
+        defaultPath: storage()[key],
+        properties: ["openDirectory", "createDirectory"],
+      });
+      if (result.canceled) return;
+      dir = result.filePaths[0];
+      if (!/^[a-z]:\\/i.test(dir)) throw Error("请选择本地磁盘");
+      fs.accessSync(dir, fs.constants.W_OK);
+    }
+    const other = storage()[key === "gamesDir" ? "cacheDir" : "gamesDir"];
+    if (!path.relative(dir, other)) throw Error("缓存和安装目录不能相同");
+    state[key] = a.reset ? undefined : dir;
+    write();
+    return snapshot();
+  }
   if (action === "window") {
     if (a === "min") win.minimize();
     if (a === "max") win.isMaximized() ? win.unmaximize() : win.maximize();
@@ -540,13 +572,14 @@ async function handle(action, a = {}) {
       (!/^[a-z]:\\.+\.(png|jpe?g|webp|webm|mp4)$/i.test(b.bg) || !file(b.bg))
     )
       throw Error("背景路径无效");
+    if (old.directRoot && b.exe !== old.exe) jobs.delete(id);
     if (old.directRoot && b.exe === old.exe)
       Object.assign(b, {
         directRoot: old.directRoot,
         local: old.local,
         originalExe: old.originalExe,
       });
-    if (id === "wuwa") delete remote.wuwa;
+    if (["wuwa", "wuwa-global"].includes(id)) delete remote[id];
     if (!a.id || old.custom) {
       if (a.iconPath) {
         b.iconPath = text(a.iconPath);
@@ -556,10 +589,19 @@ async function handle(action, a = {}) {
         )
           throw Error("图标路径无效");
       }
-      if (a.source) b.source = url(a.source);
-      if (!b.exe && !b.launcher && !b.source)
+      if (!b.exe && !b.launcher && !a.source)
         throw Error("请选择程序或填写清单");
-      if (old.source === b.source && old.exe === b.exe) b.local = old.local;
+    }
+    if (!old.direct) {
+      if (old.packageRoot && old.exe === b.exe && old.source !== text(a.source))
+        throw Error("请先卸载原清单管理的游戏，或重新定位后再更换清单");
+      if (a.source) b.source = url(a.source);
+
+      if (old.source === b.source && old.exe === b.exe) {
+        b.local = old.local;
+        b.packageRoot = old.packageRoot;
+        b.originalExe = old.originalExe;
+      }
       delete remote[id];
       polls.delete(id);
       jobs.delete(id);
@@ -569,46 +611,12 @@ async function handle(action, a = {}) {
     write();
     return snapshot();
   }
-  if (action === "officialAll") {
-    const groups = new Map();
-    for (const x of list()
-      .map((x) => game(x.id))
-      .filter(
-        (x) =>
-          a.ids?.includes(x.id) &&
-          x.official &&
-          !x.custom &&
-          (!x.local || x.update),
-      )) {
-      if (!groups.has(x.launcher)) groups.set(x.launcher, []);
-      groups
-        .get(x.launcher)
-        .push(x.name + (x.region === "global" ? " · 外服" : " · 国服"));
-    }
-    if (!groups.size) return;
-    const detail = [...groups]
-      .map(([p, n]) => n.join("、") + "\n" + p)
-      .join("\n\n");
-    const ok = await dialog.showMessageBox(win, {
-      type: "question",
-      message: "打开这些官方启动器并手动确认更新？",
-      detail,
-      buttons: ["取消", "打开"],
-      defaultId: 0,
-      cancelId: 0,
-    });
-    if (ok.response === 1)
-      for (const p of groups.keys()) {
-        assertExe(p);
-        const error = await shell.openPath(p);
-        if (error) throw Error(error);
-      }
-    return;
-  }
   if (action === "all") {
-    const ids = a.ids;
-    for (const id of polls.keys())
-      if (ids.includes(id) && game(id).update) enqueue(id);
+    for (const { id } of list()) {
+      if (!a.ids?.includes(id)) continue;
+      const x = game(id);
+      if (x.ready && x.update && (x.direct || polls.has(id))) enqueue(id);
+    }
     return snapshot();
   }
   const g = game(a.id),
@@ -667,7 +675,9 @@ async function handle(action, a = {}) {
           process.execPath,
           process.env.PORTABLE_EXECUTABLE_FILE,
           ...Object.entries(state.items).flatMap(([key, b]) => [
-            ...(key === id ? [] : [b.exe, b.directRoot, b.originalExe]),
+            ...(key === id
+              ? []
+              : [b.exe, b.directRoot, b.packageRoot, b.originalExe]),
             b.launcher,
             b.bg,
             b.iconPath,
@@ -685,7 +695,7 @@ async function handle(action, a = {}) {
             (g.custom ? "" : g.region === "global" ? " · 外服" : " · 国服") +
             "？",
           detail:
-            "请先退出游戏并备份存档。将以下专用目录整体移到回收站，包含全部版本、缓存和目录内的存档。保留游戏库条目和原安装。\n\n" +
+            "请先退出游戏并备份存档。将以下专用目录整体移到回收站，包含全部版本和目录内的存档。保留游戏库条目和原安装。\n\n" +
             root,
           buttons: ["取消", "卸载游戏"],
           defaultId: 0,
@@ -779,29 +789,8 @@ async function handle(action, a = {}) {
       if (state.last === id) state.last = list()[0]?.id || "";
       write();
       break;
-    case "direct": {
-      if (!g.direct || busy(id)) throw Error("当前无法独立安装");
-      let root = g.directRoot;
-      if (!root) {
-        const target = await dialog.showOpenDialog(win, {
-          title: "选择独立安装父目录，月港会新建专用子目录",
-          properties: ["openDirectory", "createDirectory"],
-        });
-        if (target.canceled) return;
-        const parent = target.filePaths[0];
-        if (!/^[a-z]:\\/i.test(parent)) throw Error("请选择本地磁盘");
-        if (g.ready) {
-          const rel = path.relative(path.dirname(g.exe), parent);
-          if (!rel || (!rel.startsWith("..") && !path.isAbsolute(rel)))
-            throw Error("请在现有游戏目录之外选择位置");
-        }
-        root = path.join(parent, "LunaPort-" + id);
-      }
-      enqueue(id, root);
-      break;
-    }
     case "download":
-      if (!polls.has(id)) throw Error("请先检查更新");
+      if (!g.direct && !polls.has(id)) throw Error("请先检查更新");
       enqueue(id);
       break;
     case "pause":
@@ -814,6 +803,12 @@ async function handle(action, a = {}) {
         j.view.status = "cancelled";
       if (action === "resume") {
         if (j.view.status === "paused" || j.view.status === "error") {
+          if (j.view.status === "error") {
+            const dirs = pathsFor(g, storage(), home);
+            if (j.root !== dirs.root || j.cache !== dirs.cache) j.view.done = 0;
+            Object.assign(j, dirs);
+            j.view.root = dirs.root;
+          }
           j.view.status = "queued";
           delete j.view.error;
           void pump();

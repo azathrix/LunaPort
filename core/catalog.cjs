@@ -75,7 +75,7 @@ async function branches(global = false) {
   ]);
   const art = Object.fromEntries(
     (info?.game_info_list || []).map((b) => [
-      b.game.biz,
+      b.game.id,
       b.backgrounds?.[0]?.background?.url,
     ]),
   );
@@ -85,7 +85,9 @@ async function branches(global = false) {
         (b) =>
           games.some(
             (g) =>
-              g.biz === b.game.biz && g.region === (global ? "global" : "cn"),
+              g.biz === b.game.biz &&
+              (!g.branchId || g.branchId === b.game.id) &&
+              g.region === (global ? "global" : "cn"),
           ) && /^\d+(\.\d+)+$/.test(b.main?.tag),
       )
       .map((b) => [
@@ -94,7 +96,7 @@ async function branches(global = false) {
           remote: b.main.tag,
           pre: b.pre_download?.tag,
           gameId: global ? undefined : b.game.id,
-          art: art[b.game.biz],
+          art: art[b.game.id],
         },
       ]),
   );

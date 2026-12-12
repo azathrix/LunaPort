@@ -148,7 +148,11 @@ async function section(m, signal) {
 async function plan(game, signal) {
   const global = game.region === "global";
   const { game_branches } = await query("getGameBranches", global);
-  const branch = game_branches.find((x) => x.game.biz === game.biz)?.main;
+  const branch = game_branches.find(
+    (x) =>
+      x.game.biz === game.biz &&
+      (!game.branchId || x.game.id === game.branchId),
+  )?.main;
   if (!branch) throw Error("当前区服无可用分支");
   const host = global ? "sg-public-api.hoyoverse.com" : "api-takumi.mihoyo.com";
   const params = new URLSearchParams({
@@ -167,7 +171,9 @@ async function plan(game, signal) {
   if (!data?.tag || data.tag !== branch.tag)
     throw Error("分支与资源版本不一致");
   const files = [];
-  const categories = game.id === "hi3" ? ["game", "asb"] : ["game", "zh-cn"];
+  const categories = ["hi3", "hi3-global"].includes(game.id)
+    ? ["game", "asb"]
+    : ["game", "zh-cn"];
   for (const key of categories) {
     const m = data.manifests.find((x) => x.matching_field === key);
     if (!m) throw Error("缺少资源分类 " + key);

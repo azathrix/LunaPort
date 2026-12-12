@@ -6,7 +6,8 @@ const { pipeline } = require("node:stream/promises");
 const { file, compare } = require("./catalog.cjs");
 const { relative } = require("./update.cjs");
 const sophon = require("./sophon.cjs");
-const { endpoint } = require("./kuro.cjs");
+const { prepare, space, checkPart, publish } = require("./storage.cjs");
+const { resourceIndex } = require("./kuro.cjs");
 const entrypoints = {
   "genshin-global": "GenshinImpact.exe",
   "rail-global": "StarRail.exe",
@@ -15,9 +16,11 @@ const entrypoints = {
   rail: "StarRail.exe",
   zzz: "ZenlessZoneZero.exe",
   hi3: "BH3.exe",
+  "hi3-global": "BH3.exe",
   wuwa: "Wuthering Waves.exe",
+  "wuwa-global": "Wuthering Waves.exe",
 };
-async function waves(signal) {
+async function waves(signal, id = "wuwa") {
   const get = async (address) => {
     const r = await fetch(address, {
       redirect: "error",
@@ -32,11 +35,15 @@ async function waves(signal) {
     }
     return Buffer.concat(parts);
   };
-  const data = JSON.parse(await get(endpoint));
+  const data = JSON.parse(await get(resourceIndex(id)));
   const cdn = data.cdnList
     .map((x) => new URL(x.url))
     .find(
-      (u) => u.protocol === "https:" && u.hostname.endsWith(".aki-game.com"),
+      (u) =>
+        u.protocol === "https:" &&
+        u.hostname.endsWith(
+          id === "wuwa-global" ? ".aki-game.net" : ".aki-game.com",
+        ),
     );
   if (!cdn) throw Error("无可用的官方资源地址");
   const version = data.resourcePacks.common.version;
@@ -175,20 +182,30 @@ function directory(root, plan, meta) {
   for (const f of plan.files) key.update(f.path + "\0" + f.md5);
   return path.join(root, meta.version + "-" + key.digest("hex").slice(0, 16));
 }
-async function stage(root, plan, meta, oldExe, signal, tick) {
+async function stage(
+  root,
+  plan,
+  meta,
+  oldExe,
+  signal,
+  tick,
+  cache = path.join(root, ".parts"),
+) {
   const base = directory(root, plan, meta);
-  const cache = path.join(root, ".parts");
-  fs.mkdirSync(cache, { recursive: true });
+  prepare(cache);
   let done = 0;
   for (const f of plan.files) {
     signal.throwIfAborted();
     const dest = path.join(base, relative(f.path));
     const part = path.join(cache, f.md5);
+    checkPart(part);
     const old = oldExe && path.join(path.dirname(oldExe), f.path);
     const report = (n) => tick(done + n);
     if (!(await matches(dest, f, signal))) {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
-      if (old && old !== dest && (await matches(old, f, signal)))
+      if (await matches(part, f, signal)) {
+        report(f.size);
+      } else if (old && old !== dest && (await matches(old, f, signal)))
         await fs.promises.copyFile(old, part);
       else if (f.chunks) await writeChunks(f, part, old, signal, report);
       else await download(f, part, signal, report);
@@ -197,20 +214,21 @@ async function stage(root, plan, meta, oldExe, signal, tick) {
         throw Error("资源校验失败 " + f.path);
       }
       signal.throwIfAborted();
-      fs.renameSync(part, dest);
+      await publish(part, dest, signal, (p) => matches(p, f, signal));
     }
     tick((done += f.size));
   }
   return path.join(base, meta.entry);
 }
-async function work({ game, root }) {
+async function work({ game, root, cache }) {
   const controller = new AbortController();
   const { signal } = controller;
   parentPort.on("message", (msg) => {
     if (msg === "stop") controller.abort();
   });
-  const plan =
-    game.id === "wuwa" ? await waves(signal) : await sophon.plan(game, signal);
+  const plan = ["wuwa", "wuwa-global"].includes(game.id)
+    ? await waves(signal, game.id)
+    : await sophon.plan(game, signal);
   const meta = inspect(game.id, plan, game.local);
   const dir = directory(root, plan, meta);
   meta.remaining = plan.files.reduce(
@@ -223,18 +241,30 @@ async function work({ game, root }) {
     0,
   );
   signal.throwIfAborted();
-  const approved = new Promise((resolve) =>
-    parentPort.once("message", resolve),
+  prepare(root);
+  prepare(cache);
+  space(
+    root,
+    cache,
+    meta.remaining,
+    plan.files.reduce((max, f) => Math.max(max, f.size), 0),
   );
   parentPort.postMessage({ meta });
-  if ((await approved) !== "install") return;
   let time = 0;
-  const exe = await stage(root, plan, meta, game.exe, signal, (done) => {
-    if (Date.now() - time > 200 || done === meta.total) {
-      time = Date.now();
-      parentPort.postMessage({ done });
-    }
-  });
+  const exe = await stage(
+    root,
+    plan,
+    meta,
+    game.exe,
+    signal,
+    (done) => {
+      if (Date.now() - time > 200 || done === meta.total) {
+        time = Date.now();
+        parentPort.postMessage({ done });
+      }
+    },
+    cache,
+  );
   parentPort.postMessage({ exe, version: meta.version });
 }
 if (parentPort && workerData?.direct)

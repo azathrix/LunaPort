@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { pipeline } = require("node:stream/promises");
+const { prepare, space, checkPart, publish } = require("./storage.cjs");
 const { compare, file } = require("./catalog.cjs");
 
 function url(s) {
@@ -81,20 +82,40 @@ async function hash(p, signal) {
   return h.digest("hex");
 }
 // 每个清单使用独立目录，完整校验前不切换入口，也不覆盖用户原目录。
-async function install(root, m, old, signal, tick, request = fetch) {
+async function install(root, m, old, signal, tick, request = fetch, cache) {
   if (old && compare(m.version, old) < 0) throw Error("拒绝降级");
   const key = createHash("sha256").update(JSON.stringify(m)).digest("hex");
   const base = path.join(root, key);
-  const tmp = path.join(root, key + ".partial");
+  const tmp = cache || path.join(root, key + ".partial");
   const previous = fs.existsSync(root)
     ? fs.readdirSync(root).filter((k) => k !== key && /^[a-f0-9]{64}$/.test(k))
     : [];
-  fs.mkdirSync(tmp, { recursive: true });
+  prepare(root);
+  prepare(tmp);
+  const missing = m.files.filter(
+    (f) =>
+      fs.statSync(path.join(base, f.path), { throwIfNoEntry: false })?.size !==
+      f.size,
+  );
+  space(
+    root,
+    tmp,
+    missing.reduce((n, f) => n + f.size, 0),
+    missing.reduce((n, f) => Math.max(n, f.size), 0),
+  );
   let done = 0;
   for (const f of m.files) {
     signal.throwIfAborted();
     const dest = path.join(base, f.path);
     const part = path.join(tmp, f.sha256);
+    checkPart(part);
+    const commit = () =>
+      publish(
+        part,
+        dest,
+        signal,
+        async (p) => (await hash(p, signal)) === f.sha256,
+      );
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     if (
       file(dest) &&
@@ -117,7 +138,7 @@ async function install(root, m, old, signal, tick, request = fetch) {
       await fs.promises.copyFile(candidate, part);
       if ((await hash(part, signal)) !== f.sha256)
         throw Error("复制文件验证失败");
-      fs.renameSync(part, dest);
+      await commit();
       tick((done += f.size));
       reused = true;
       break;
@@ -163,7 +184,7 @@ async function install(root, m, old, signal, tick, request = fetch) {
       fs.unlinkSync(part);
       throw Error("SHA-256 校验失败");
     }
-    fs.renameSync(part, dest);
+    await commit();
     tick((done += f.size));
   }
   return path.join(base, m.entry);

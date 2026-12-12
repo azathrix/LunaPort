@@ -166,7 +166,7 @@ module.exports = async (w, app) => {
         if (!(await js(condition))) throw Error(message);
       };
       await check(
-        "!!document.querySelector('.locate') && document.querySelector('.launch').textContent.includes('下载游戏')",
+        "!!document.querySelector('.locate') && document.querySelector('.launch').textContent.trim()==='安装'",
         "missing install/locate",
       );
       await check(
@@ -182,7 +182,7 @@ module.exports = async (w, app) => {
       await wait(2200);
       await paint();
       fs.writeFileSync(
-        "work/rc4-home.png",
+        "work/rc5-home.png",
         (await w.webContents.capturePage()).resize({ width: 960 }).toPNG(),
       );
       w.setSize(960, 620);
@@ -219,7 +219,15 @@ module.exports = async (w, app) => {
         "region filter failed",
       );
       await click(".tile button");
-      await click("header > button:first-of-type");
+      await click(".settings-button");
+      await check(
+        "document.querySelectorAll('.storage').length===2",
+        "missing storage settings",
+      );
+      fs.writeFileSync(
+        "work/rc5-settings.png",
+        (await w.webContents.capturePage()).resize({ width: 960 }).toPNG(),
+      );
       await click("label.entry input[type=checkbox]");
       if (!(await js("window.luna.call('load').then(x=>x.reduced)")))
         throw Error("motion preference failed");
@@ -241,6 +249,12 @@ module.exports = async (w, app) => {
         shell.openExternal = async (url) => {
           target = url;
         };
+        await click(".project-link");
+        if (target !== "https://github.com/azathrix/LunaPort")
+          throw Error("GitHub link failed");
+        await click(".project-link + .project-link");
+        if (target !== "https://azathrix.github.io/LunaPort/")
+          throw Error("website link failed");
         const linked = await js(
           "window.luna.call('locate',{id:'genshin-global'})",
         );
@@ -260,6 +274,7 @@ module.exports = async (w, app) => {
         dialog.showOpenDialog = open;
         shell.openExternal = external;
       }
+      await require("./management-smoke.cjs")(js, app);
       log("UX OK");
     }
     log("OK");

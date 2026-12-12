@@ -26,6 +26,7 @@ import {
   LoaderCircle,
 } from "@lucide/vue";
 type Job = {
+  root?: string;
   stage?: string;
   id: string;
   status: string;
@@ -69,6 +70,8 @@ type Game = {
   job?: Job;
 };
 type State = {
+  gamesDir: string;
+  cacheDir: string;
   rows: Game[];
   available: Game[];
   last: string;
@@ -105,6 +108,8 @@ const incomplete = ref<Game[]>([]);
 let catalogCount = 0;
 const api = (window as any).luna;
 const data = ref<State>({
+  gamesDir: "",
+  cacheDir: "",
   rows: [],
   available: [],
   reduced: false,
@@ -131,7 +136,9 @@ const server = ref("all"),
   scanning = ref(false);
 const regionName = (x: Partial<Game>) =>
   x.region === "global"
-    ? t("外服", "Global")
+    ? x.id === "hi3-global"
+      ? t("欧美服", "Global (NA/EU)")
+      : t("外服", "Global")
     : x.region === "cn"
       ? t("国服", "CN")
       : t("本地", "Local");
@@ -246,14 +253,20 @@ const visible = computed(() =>
         .includes(query.value.toLowerCase()),
   ),
 );
-const updates = computed(() => data.value.rows.filter((x) => x.update));
+const updates = computed(() =>
+  data.value.rows.filter((x) => x.ready && x.update),
+);
 const tabs = computed(() => [
   t("主页", "Home"),
   t("游戏库", "Library"),
   t("更新中心", "Updates"),
 ]);
 const bytes = (n: number) =>
-  n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.round(n / 1024) + " KB";
+  n >= 1024 ** 3
+    ? (n / 1024 ** 3).toFixed(2) + " GiB"
+    : n >= 1048576
+      ? (n / 1048576).toFixed(1) + " MiB"
+      : Math.round(n / 1024) + " KiB";
 let timer: number;
 function notify(s: string) {
   msg.value = s;
@@ -417,36 +430,51 @@ function drop(e: DragEvent) {
   else notify(t("请拖入 EXE 文件", "Drop an EXE file"));
 }
 function status(x: Game) {
-  if (x.direct && !x.ready)
-    return t("可独立安装 · 实验性", "Direct install · Beta");
+  if (!x.ready && (x.direct || x.source)) return t("未安装", "Not installed");
 
   if (x.update) return t("可更新至 ", "Update to ") + x.remote;
   if (x.local && x.remote === x.local)
     return t("已是最新 ", "Up to date ") + x.local;
   if (x.local) return t("本地版本 ", "Local version ") + x.local;
-  if (x.source) return t("托管清单", "Managed");
+  if (x.source) return t("已安装", "Installed");
   if (x.ready) return t("已定位游戏", "Detected");
-  if (x.official) return t("通过官方启动器管理", "Official launcher");
-  return t("未关联本地程序", "Not linked");
+  return t(
+    "暂不支持月港安装，可定位已有游戏",
+    "Local game or manifest required",
+  );
 }
 function activeJob(x: Game) {
   return !!x.job && ["running", "paused", "queued"].includes(x.job.status);
 }
-async function direct(x: Game) {
-  if (activeJob(x) || (await refresh("direct", { id: x.id }))) tab.value = 2;
+function installLabel(x: Game) {
+  return !x.ready
+    ? t("安装", "Install")
+    : x.update
+      ? t("更新", "Update")
+      : t("校验修复", "Repair");
+}
+async function downloadGame(x: Game) {
+  if (activeJob(x)) {
+    tab.value = 2;
+    return;
+  }
+  if (x.source && !x.remote) {
+    if (checking.value) {
+      notify(
+        t("正在检查版本，请稍后再试", "Checking version, try again shortly"),
+      );
+      return;
+    }
+    await check(true);
+    if (!data.value.rows.find((row) => row.id === x.id)?.remote) return;
+  }
+  if (await refresh("download", { id: x.id })) tab.value = 2;
 }
 function label(x: Game) {
   if (activeJob(x)) return t("查看进度", "View progress");
-  if (x.direct && (!x.ready || x.update))
-    return x.ready
-      ? t("独立更新", "Update directly")
-      : t("下载游戏", "Download game");
-  if (x.source && (!x.ready || x.update)) return t("下载安装", "Install");
-  if (x.update && x.official) return t("前往更新", "Update via launcher");
+  if ((x.direct || x.source) && (!x.ready || x.update)) return installLabel(x);
   if (x.ready) return t("开始游戏", "Play");
-  if (x.official) return t("官方启动器", "Open launcher");
-  if (x.site) return t("官网下载", "Official site");
-  return t("配置游戏", "Configure");
+  return t("定位游戏", "Locate game");
 }
 async function start(x: Game, official: boolean) {
   if (launching.value) return;
@@ -470,21 +498,9 @@ async function run(x: Game) {
     tab.value = 2;
     return;
   }
-  if (x.direct && (!x.ready || x.update)) return direct(x);
-  if (x.source && !x.ready && !x.update) {
-    await check(true);
-    const current = data.value.rows.find((row) => row.id === x.id);
-    if (!current?.update) return;
-    x = current;
-  }
-  if (x.source && x.update) {
-    tab.value = 2;
-    return refresh("download", { id: x.id });
-  }
-  if (x.official && (x.update || !x.ready)) return start(x, true);
+  if ((x.direct || x.source) && (!x.ready || x.update)) return downloadGame(x);
   if (x.ready) return start(x, false);
-  if (x.site) return call("site", { id: x.id });
-  edit(x);
+  return locate(x);
 }
 async function prefs() {
   await refresh("prefs", {
@@ -637,7 +653,27 @@ onMounted(async () => {
           }}<b v-if="i === 2 && updates.length">{{ updates.length }}</b>
         </button>
       </nav>
-      <button :title="t('设置', 'Settings')" @click="tab = 3">
+      <button
+        class="project-link"
+        title="GitHub"
+        aria-label="GitHub"
+        @click="call('project', 'github')"
+      >
+        <img src="/github.svg" alt="" />
+      </button>
+      <button
+        class="project-link"
+        :title="t('月港官网', 'LunaPort website')"
+        :aria-label="t('月港官网', 'LunaPort website')"
+        @click="call('project', 'website')"
+      >
+        <Globe />
+      </button>
+      <button
+        class="settings-button"
+        :title="t('设置', 'Settings')"
+        @click="tab = 3"
+      >
         <Settings /><b
           v-if="newer"
           class="release-dot"
@@ -757,7 +793,7 @@ onMounted(async () => {
           }}</span>
           <button
             class="locate"
-            v-if="!g.ready"
+            v-if="!g.ready && (g.direct || g.source)"
             :disabled="activeJob(g)"
             @click="locate(g)"
           >
@@ -770,7 +806,7 @@ onMounted(async () => {
           >
             <FolderOpen /></button
           ><button
-            v-if="g.official && (g.ready || g.direct)"
+            v-if="g.official"
             @click="start(g, true)"
             :disabled="!!launching"
           >
@@ -780,22 +816,25 @@ onMounted(async () => {
           </button>
         </div>
         <button class="launch" :disabled="!!launching" @click="run(g)">
-          <LoaderCircle v-if="launching === g.id" class="spin" /><Download
-            v-else-if="!g.ready || g.update"
-          /><Play v-else fill="currentColor" />{{
-            launching === g.id ? t("正在启动", "Launching") : label(g)
-          }}
+          <LoaderCircle v-if="launching === g.id" class="spin" /><FolderOpen
+            v-else-if="!g.ready && !g.direct && !g.source"
+          /><Download v-else-if="!g.ready || g.update" /><Play
+            v-else
+            fill="currentColor"
+          />{{ launching === g.id ? t("正在启动", "Launching") : label(g) }}
         </button>
-        <small>{{
-          !g.ready && g.direct
-            ? t("独立安装 · 实验性", "Direct install · Beta")
-            : g.pre
-              ? t("可预下载 ", "Preload ") + g.pre
-              : g.remote
-                ? t("游戏版本 ", "Game version ") + g.remote
-                : g.source
-                  ? "SHA-256"
-                  : g.brand
+        <small :title="!g.ready ? data.gamesDir : undefined">{{
+          !g.ready && !g.direct && !g.source
+            ? t("暂未适配月港安装", "Local installation required")
+            : !g.ready && (g.direct || g.source)
+              ? data.gamesDir
+              : g.pre
+                ? t("可预下载 ", "Preload ") + g.pre
+                : g.remote
+                  ? t("游戏版本 ", "Game version ") + g.remote
+                  : g.source
+                    ? "SHA-256"
+                    : g.brand
         }}</small>
       </footer>
     </section>
@@ -823,20 +862,15 @@ onMounted(async () => {
               t("检查更新", "Check")
             }}</button
           ><button
-            v-if="
-              data.rows.some(
-                (x) => x.official && !x.custom && (!x.local || x.update),
+            class="primary"
+            :disabled="
+              !updates.some(
+                (x) => x.ready && (x.direct || x.source) && !activeJob(x),
               )
             "
-            @click="call('officialAll', { ids: data.rows.map((x) => x.id) })"
-          >
-            {{ t("批量打开官方启动器", "Open launchers") }}</button
-          ><button
-            class="primary"
-            :disabled="!updates.some((x) => x.source)"
             @click="refresh('all', { ids: data.rows.map((x) => x.id) })"
           >
-            <Download />{{ t("更新所有托管游戏", "Update managed games") }}
+            <Download />{{ t("全部更新", "Update all") }}
           </button></template
         >
       </div>
@@ -885,7 +919,7 @@ onMounted(async () => {
               <p v-if="activeJob(x)">{{ jobName(x.job!.status) }}</p>
               <p v-else-if="!x.ready">
                 {{
-                  x.official
+                  !x.direct && !x.source
                     ? t("待定位", "Locate game")
                     : t("待安装", "Not installed")
                 }}
@@ -922,16 +956,17 @@ onMounted(async () => {
         </div>
       </TransitionGroup>
       <template v-if="tab === 2">
-        <p>
-          {{
-            t(
-              "独立安装为实验功能，使用官方资源，在单独目录校验完成后切换入口。选择官方启动器可继续管理原安装。",
-              "Direct installs are experimental and use separate directories. Official launchers still manage the original copy.",
-            )
-          }}
-        </p>
+        <div class="row path-row">
+          <FolderOpen /><span :title="data.gamesDir"
+            >{{ t("新游戏安装到 ", "New games in ") }}{{ data.gamesDir }}</span
+          >
+          <button @click="tab = 3">{{ t("更改", "Change") }}</button>
+        </div>
         <div
-          v-for="x in [...updates, ...data.rows.filter((x) => !x.update)]"
+          v-for="x in [
+            ...updates,
+            ...data.rows.filter((x) => !x.ready || !x.update),
+          ]"
           :key="x.id"
           class="entry row"
         >
@@ -943,7 +978,7 @@ onMounted(async () => {
               }}</span></strong
             >
             <p>
-              {{ x.local && x.update ? x.local + " → " : "" }}{{ status(x) }}
+              {{ x.local && x.update ? x.local + " → " + x.remote : status(x) }}
               {{ x.pre ? " · " + t("可预下载 ", "Preload ") + x.pre : "" }}
             </p>
           </div>
@@ -962,8 +997,13 @@ onMounted(async () => {
                   ? t("读取官方清单", "Fetching manifest")
                   : jobName(x.job.status)
               }}
-              · {{ bytes(x.job.done) }} / {{ bytes(x.job.total) }}
+              <template v-if="x.job.total > 1">
+                · {{ bytes(x.job.done) }} / {{ bytes(x.job.total) }}</template
+              >
               {{ x.job.error }}
+              <span v-if="x.job.root" class="job-path" :title="x.job.root">{{
+                x.job.root
+              }}</span>
             </p>
           </div>
           <template
@@ -981,19 +1021,14 @@ onMounted(async () => {
             ><button @click="refresh('cancel', { id: x.id })"><X /></button
           ></template>
           <button
-            v-else-if="x.source && x.remote"
-            @click="refresh('download', { id: x.id })"
+            v-else-if="x.direct || x.source"
+            class="direct"
+            @click="downloadGame(x)"
           >
-            {{ x.update ? t("下载更新", "Download") : t("校验修复", "Repair") }}
+            <Download />{{ installLabel(x) }}
           </button>
-          <button v-else-if="x.direct" class="direct" @click="direct(x)">
-            <Download />{{
-              !x.directRoot
-                ? t("独立安装", "Install directly")
-                : x.update
-                  ? t("独立更新", "Update")
-                  : t("校验与更新", "Verify / update")
-            }}
+          <button v-else-if="!x.ready" @click="locate(x)">
+            <FolderOpen />{{ t("定位游戏", "Locate game") }}
           </button>
           <button
             v-if="x.official && !activeJob(x)"
@@ -1002,13 +1037,44 @@ onMounted(async () => {
           >
             {{ t("官方启动器", "Launcher") }}<ArrowUpRight /></button
           ><button
-            v-else-if="!x.official && x.site && !activeJob(x)"
+            v-else-if="
+              !x.direct && !x.source && !x.official && x.site && !activeJob(x)
+            "
             @click="call('site', { id: x.id })"
           >
             <Globe />{{ t("官网", "Website") }}</button
           ><button @click="edit(x)"><SlidersHorizontal /></button></div
       ></template>
       <template v-if="tab === 3">
+        <div
+          v-for="key in ['gamesDir', 'cacheDir'] as const"
+          class="row entry storage"
+          :key="key"
+        >
+          <div class="fill">
+            <strong>{{
+              key === "gamesDir"
+                ? t("游戏安装目录", "Installation folder")
+                : t("下载缓存目录", "Download cache")
+            }}</strong>
+            <p :title="data[key]">{{ data[key] }}</p>
+          </div>
+          <button @click="refresh('storage', { key, reset: true })">
+            {{ t("恢复默认", "Reset") }}
+          </button>
+          <button @click="refresh('storage', { key })">
+            <FolderOpen />{{ t("更改", "Change") }}
+          </button>
+        </div>
+        <p>
+          {{
+            t(
+              "更改目录仅影响后续任务。原安装保留，缓存被清理后需要重新下载未完成的文件。",
+              "Folder changes apply to future jobs. Clearing cache interrupts partial downloads.",
+            )
+          }}
+        </p>
+
         <label class="entry row"
           >{{ t("减少动效", "Reduce motion")
           }}<input type="checkbox" v-model="data.reduced" @change="prefs"
@@ -1055,8 +1121,8 @@ onMounted(async () => {
         <label class="entry row"
           >{{
             t(
-              "首次检查时自动下载托管游戏更新",
-              "Automatically download managed games on first check",
+              "首次检查时自动下载自定义清单更新",
+              "Auto-download custom manifests on first check",
             )
           }}<input type="checkbox" v-model="data.managed" @change="prefs"
         /></label>
@@ -1134,8 +1200,8 @@ onMounted(async () => {
               <p>
                 {{
                   x.direct
-                    ? t("可独立下载", "Direct download")
-                    : t("官网下载", "Official site")
+                    ? regionName(x) + " · " + t("可安装", "Install available")
+                    : t("定位游戏", "Local game")
                 }}
               </p>
             </div>
@@ -1229,6 +1295,8 @@ onMounted(async () => {
               )
             }}
           </p>
+        </template>
+        <template v-if="!draft.direct">
           <label
             >{{ t("托管更新清单（可选）", "Managed manifest (optional)")
             }}<input

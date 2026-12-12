@@ -25,8 +25,9 @@ function editions(catalog) {
       color,
       visual,
     };
-    if (["genshin", "rail", "zzz"].includes(id))
+    if (["genshin", "rail", "zzz", "hi3"].includes(id))
       global.biz = g.biz.replace(/_cn$/, "_global");
+    if (id === "hi3") global.branchId = "5TIVvvcwtM"; // HoYoPlay glb_official
     if (id === "genshin") global.exe = "Genshin Impact Game/GenshinImpact.exe";
     entries.push(global);
   }

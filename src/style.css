@@ -118,6 +118,54 @@ header {
   -webkit-app-region: drag;
   gap: 2px;
 }
+header .project-link img {
+  width: 18px;
+  height: 18px;
+  filter: brightness(0) invert(1);
+}
+.project-link {
+  color: #f1f2ff;
+}
+.project-link:hover {
+  background: #ffffff1f;
+}
+.storage .fill,
+.path-row span,
+.job-path,
+footer > small {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.storage p {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.job-path,
+footer > small {
+  display: block;
+}
+footer > small {
+  max-width: max(22vw, 280px);
+  margin: auto;
+}
+.path-row {
+  color: #ced5eb;
+  font-size: 13px;
+  padding: 0 10px 10px;
+}
+.path-row button {
+  padding: 6px 12px;
+}
+@media (max-width: 1080px) {
+  header button {
+    padding: 8px;
+  }
+  header nav button {
+    gap: 5px;
+  }
+}
 header strong {
   font-size: 21px;
   letter-spacing: 0.4px;

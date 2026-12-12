@@ -19,10 +19,18 @@ function managedRoot(home, g) {
   if (
     direct
       ? !g.direct
-      : !(g.custom && g.source && /^local-[a-f0-9-]+$/.test(g.id))
+      : !(
+          g.source &&
+          (g.custom
+            ? /^local-[a-f0-9-]+$/.test(g.id)
+            : g.packageRoot && !g.direct && /^[a-z0-9-]+$/.test(g.id))
+        )
   )
     return;
-  const root = direct ? g.directRoot : path.join(home, "packages", g.id);
+  const legacy = path.join(home, "packages", g.id);
+  const root = direct ? g.directRoot : g.packageRoot || legacy;
+  if (!direct && root !== legacy && path.basename(root) !== "LunaPort-" + g.id)
+    return;
   if (!path.isAbsolute(root) || !contains(root, g.exe)) return;
   const [version, ...entry] = path.relative(root, g.exe).split(path.sep);
   if (!entry.length) return;
@@ -68,7 +76,7 @@ function validateRemoval(home, g, protectedPaths) {
   return root;
 }
 function detach(binding) {
-  const { exe, local, directRoot, originalExe, ...rest } = binding;
+  const { exe, local, directRoot, packageRoot, originalExe, ...rest } = binding;
   if (originalExe && fs.existsSync(originalExe)) rest.exe = originalExe;
   return rest;
 }
