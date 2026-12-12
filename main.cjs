@@ -1,6 +1,9 @@
 const {
   app,
   BrowserWindow,
+  Menu,
+  Tray,
+  nativeImage,
   ipcMain,
   dialog,
   shell,
@@ -91,6 +94,7 @@ let state = {
     last: "genshin",
   },
   win,
+  tray,
   locations = {},
   remote = {},
   media = new Map();
@@ -106,6 +110,42 @@ function write() {
 }
 function send(name, value) {
   if (win && !win.isDestroyed()) win.webContents.send(name, value);
+}
+function removeTray() {
+  tray?.destroy();
+  tray = undefined;
+}
+function showLauncher() {
+  if (!win || win.isDestroyed()) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  removeTray();
+}
+function hideAfterLaunch() {
+  if (state.trayOnLaunch === false || !win || win.isDestroyed() || tray) return;
+  try {
+    const icon = nativeImage.createFromPath(
+      path.join(__dirname, "dist/avatar.png"),
+    );
+    if (icon.isEmpty()) throw Error("托盘图标不可用");
+    tray = new Tray(icon.resize({ width: 32, height: 32 }));
+    const en = state.lang === "en";
+    tray.setToolTip("LunaPort v" + app.getVersion());
+    tray.on("click", showLauncher);
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: en ? "Open LunaPort" : "打开月港", click: showLauncher },
+        { type: "separator" },
+        { label: en ? "Quit" : "退出月港", click: () => app.quit() },
+      ]),
+    );
+    win.hide();
+  } catch (error) {
+    removeTray();
+    console.warn("托盘不可用，改为最小化", error.message);
+    win.minimize();
+  }
 }
 function list() {
   return [
@@ -234,6 +274,7 @@ async function snapshot() {
     proxies: proxies(),
     version: app.getVersion(),
     launcherAuto: state.launcherAuto !== false,
+    trayOnLaunch: state.trayOnLaunch !== false,
     startupCheck: !smoke && !probe,
   };
 }
@@ -573,6 +614,7 @@ async function handle(action, a = {}) {
     state.managed = !!a.managed;
     state.auto = !!a.auto;
     state.launcherAuto = !!a.launcherAuto;
+    state.trayOnLaunch = a.trayOnLaunch !== false;
     state.lang = a.lang === "en" ? "en" : "zh";
     state.art = !!a.art;
     write();
@@ -790,6 +832,7 @@ async function handle(action, a = {}) {
       if (a.official) return true;
       const usage = record(state, id, "launch");
       write();
+      hideAfterLaunch();
       return usage;
     }
     case "export": {
@@ -893,10 +936,8 @@ else
       if (e.senderFrame !== win.webContents.mainFrame) throw Error("非法来源");
       return handle(...args);
     });
-    app.on("second-instance", () => {
-      win.restore();
-      win.focus();
-    });
+    app.on("second-instance", showLauncher);
+    app.once("will-quit", removeTray);
     if (probe) {
       const timeout = setTimeout(() => app.exit(2), 30000);
       ipcMain.once("ready-test", (e, count) => {

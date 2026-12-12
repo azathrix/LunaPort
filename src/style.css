@@ -758,6 +758,29 @@ footer .launch {
   overflow: hidden;
   position: relative;
 }
+.launch.task {
+  font-size: 19px;
+  letter-spacing: 0.5px;
+  font-variant-numeric: tabular-nums;
+}
+.launch.task:has(.task-track) {
+  padding-bottom: 21px;
+}
+.task-track {
+  position: absolute;
+  inset: auto 24px 12px;
+  height: 5px;
+  background: #12193729;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.task-track span {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transform-origin: left;
+  transition: transform 0.2s linear;
+}
 footer .actions .swap {
   color: #ffe3ae;
 }

@@ -173,12 +173,41 @@ module.exports = async (w, app) => {
         "!!document.querySelector('[data-rail=genshin-global].selected')",
         "hidden selection",
       );
+      const task = {
+        id: "genshin-global",
+        status: "running",
+        done: 3,
+        total: 8,
+      };
+      w.webContents.send("progress", { ...task, stage: "manifest" });
+      await paint();
+      await check(
+        "document.querySelector('.launch').textContent.includes('读取清单') && !document.querySelector('.task-track')",
+        "manifest must not show a placeholder percentage",
+      );
+      w.webContents.send("progress", { ...task, stage: "install" });
+      await paint();
+      await check(
+        "document.querySelector('.launch').textContent.includes('37.5%') && !!document.querySelector('.task-track')",
+        "home progress failed",
+      );
       await click(".swap");
       await check(
-        "!!document.querySelector('[data-rail=genshin].selected')",
+        "!!document.querySelector('[data-rail=genshin].selected') && !document.querySelector('.task-track')",
         "region switch failed",
       );
       await click(".swap");
+      w.webContents.send("progress", {
+        ...task,
+        status: "paused",
+        stage: "install",
+      });
+      await paint();
+      await check(
+        "/已暂停.*37[.]5%/.test(document.querySelector('.launch').textContent)",
+        "paused progress lost",
+      );
+      w.webContents.send("progress", { ...task, status: "cancelled" });
       await wait(2200);
       await paint();
       fs.writeFileSync(

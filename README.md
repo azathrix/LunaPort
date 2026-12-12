@@ -7,19 +7,22 @@
 
 Windows x64 上的开源游戏启动器。集中管理游戏、查询版本、查看公告，支持通过 HTTPS 清单分发和更新自定义游戏。
 
-**1.0.0-rc.7 · 候选版**　[官网](https://azathrix.github.io/LunaPort/) · [下载](https://github.com/azathrix/LunaPort/releases) · [GPLv3](LICENSE) · Electron / Vue 3 / TypeScript
+**1.0.0-rc.8 · 候选版**　[官网](https://azathrix.github.io/LunaPort/) · [下载](https://github.com/azathrix/LunaPort/releases) · [GPLv3](LICENSE) · Electron / Vue 3 / TypeScript
 
 ![月港原创默认背景](public/harbor.png)
 
 ## 从这里开始
 
-1. 打开 `LunaPort-1.0.0-rc.7-x64.exe`。启动器会检查各盘符根目录以及 Game、Games、游戏、Program Files 等常用目录中的已知相对路径。不会递归扫描整个磁盘。
+1. 打开 `LunaPort-1.0.0-rc.8-x64.exe`。启动器会检查各盘符根目录以及 Game、Games、游戏、Program Files 等常用目录中的已知相对路径。不会递归扫描整个磁盘。
 2. 游戏库、左侧栏和更新中心只显示扫描到或主动添加的游戏。只安装共享启动器不会收录旗下所有游戏。点击「＋」搜索游戏名称或厂商，即使尚未安装也可添加，在主页点击「安装」或「定位游戏」。游戏设置中的「移出游戏库」保留游戏文件，重新扫描不会自动加回，可在目录中重新添加。
 3. 点击「开始游戏」直接启动，Windows 权限提示仍由系统处理。扫描不到时点击「定位游戏」选择对应区服的 EXE。点击右下角滑杆图标可修改程序或启动器路径。需要官方登录、特殊启动参数或运行环境的游戏请走官方启动器。
 4. 在更新中心点击「检查更新」。点击「全部更新」只处理已安装且有更新的受支持游戏。月港不会自动打开官方启动器，需要时可手动点击对应入口。
 5. 添加自己的游戏可以点击左栏加号，也可以将本地 EXE 拖入窗口。可选本地静态图或 MP4、WebM 背景。自定义游戏需要可读取的游戏图标和背景，缺少素材时请在设置中补齐。自定义游戏支持导入、导出名称和清单地址，本机路径不会写进分享文件。
 
 ## 游戏管理
+
+- 启动游戏后，月港默认收起到系统托盘，后台下载继续。单击托盘图标或再次打开月港即可恢复，右键可退出。可在设置中关闭自动收起。
+- 在主页点击安装或更新后，按钮会显示任务状态、进度条和百分比。再次点击进入更新中心，可暂停、继续或取消任务。
 
 - 在游戏库右键卡片或点击悬停时出现的「…」进入游戏设置。移出游戏库会保留文件。自定义条目移出后需要重新配置，请先处理要卸载的文件。
 - 「卸载游戏」只适用于月港下载安装或托管清单安装的专用目录。退出游戏并备份存档，确认目录后再操作。整个目录（含历史版本和目录内存档）将移入回收站，保留条目，原安装仍存在时恢复其入口。发现共用路径或专用目录顶层存在未知内容时会停止卸载。
@@ -79,11 +82,11 @@ Windows x64 上的开源游戏启动器。集中管理游戏、查询版本、�
 在最新的 main 分支上执行以下命令。示例为下一次预览版，正式版改用 1.0.0。标签需与 package.json 一致。
 
 ```sh
-npm version 1.0.0-rc.8 --no-git-tag-version
+npm version 1.0.0-rc.9 --no-git-tag-version
 git add package.json package-lock.json
-git commit -m "更新月港版本至 1.0.0-rc.8"
-git tag v1.0.0-rc.8
-git push --atomic origin main v1.0.0-rc.8
+git commit -m "更新月港版本至 1.0.0-rc.9"
+git tag v1.0.0-rc.9
+git push --atomic origin main v1.0.0-rc.9
 ```
 
 GitHub Actions 在 Windows 上测试、构建、自检并发布 EXE 和 SHA256SUMS.txt。带 -rc.N 的标签自动标记为预览版。官网和客户端会从同一仓库读取发行记录，无需修改下载链接。

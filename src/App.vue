@@ -88,6 +88,7 @@ type State = {
   lang: string;
   version: string;
   launcherAuto: boolean;
+  trayOnLaunch: boolean;
   startupCheck?: boolean;
   errors?: string[];
 };
@@ -110,6 +111,7 @@ function syncVideo() {
 }
 const catalogLoading = ref(false);
 let generation = 0;
+let pendingRows: Game[] | undefined;
 const incomplete = ref<Game[]>([]);
 let catalogCount = 0;
 const api = (window as any).luna;
@@ -126,6 +128,7 @@ const data = ref<State>({
   last: "",
   version: "",
   launcherAuto: true,
+  trayOnLaunch: true,
 });
 const tab = ref(0),
   selected = ref(""),
@@ -295,6 +298,7 @@ async function refresh(action = "load", arg?: any) {
       result.available.length;
     const current = ++generation;
     const all: Game[] = result.rows;
+    pendingRows = all;
     // 未添加的游戏在后台核验素材，避免某张远程图片阻塞整个窗口。
     const waiting: Game[] = result.available;
     catalogLoading.value = true;
@@ -325,6 +329,7 @@ async function refresh(action = "load", arg?: any) {
         waiting.some((x) => x.id === row.id) && data.value.art === result.art,
     );
     data.value = result;
+    pendingRows = undefined;
     if (
       server.value === "local" &&
       !result.rows.some((row: Game) => row.custom)
@@ -474,10 +479,9 @@ async function downloadGame(x: Game) {
     await check(true);
     if (!data.value.rows.find((row) => row.id === x.id)?.remote) return;
   }
-  if (await refresh("download", { id: x.id })) tab.value = 2;
+  await refresh("download", { id: x.id });
 }
 function label(x: Game) {
-  if (activeJob(x)) return t("查看进度", "View progress");
   if ((x.direct || x.source) && (!x.ready || x.update)) return installLabel(x);
   if (x.ready) return t("开始游戏", "Play");
   return t("定位游戏", "Locate game");
@@ -514,6 +518,7 @@ async function prefs() {
     managed: data.value.managed,
     auto: data.value.auto,
     launcherAuto: data.value.launcherAuto,
+    trayOnLaunch: data.value.trayOnLaunch,
     lang: data.value.lang,
     art: data.value.art,
   });
@@ -529,6 +534,37 @@ const jobName = (s: string) =>
       cancelled: t("已取消", "Cancelled"),
     }) as Record<string, string>
   )[s];
+const homeJob = computed(() => {
+  const game = g.value;
+  const job = game?.job;
+  if (!job || (!activeJob(game) && job.status !== "error")) return;
+  const manifest = job.stage === "manifest";
+  const known =
+    !manifest && job.total > 0 && (!game.direct || job.stage === "install");
+  const percent = known
+    ? Math.min(100, Math.max(0, Math.floor((job.done * 1000) / job.total) / 10))
+    : undefined;
+  let text = jobName(job.status);
+  if (job.status === "error") text = t("任务失败", "Task failed");
+  else if (job.status === "running") {
+    if (!known) text = t("读取清单", "Fetching manifest");
+    else if (percent === 100) text = t("正在完成", "Finishing");
+    else if (!game.ready) text = t("安装中", "Installing");
+    else if (game.update) text = t("更新中", "Updating");
+    else text = t("校验修复中", "Repairing");
+  }
+  return {
+    text,
+    status: job.status,
+    percent,
+    detail:
+      job.status === "error"
+        ? t("查看原因或重试", "View error or retry")
+        : known
+          ? bytes(job.done) + " / " + bytes(job.total)
+          : t("查看更新中心", "View updates"),
+  };
+});
 watch(
   () => [g.value?.id, g.value?.gameId].join(":"),
   async () => {
@@ -610,6 +646,7 @@ const newer = ref(""),
   updateStatus = ref(""),
   updateBusy = ref(false);
 let offLauncher: (() => void) | undefined;
+let offProgress: (() => void) | undefined;
 async function launcherUpdate(download = false) {
   if (updateBusy.value) return;
   updateBusy.value = true;
@@ -646,14 +683,18 @@ async function launcherUpdate(download = false) {
 }
 onUnmounted(() => {
   offLauncher?.();
+  offProgress?.();
   clearTimeout(timer);
   document.removeEventListener("visibilitychange", syncVideo);
 });
 onMounted(async () => {
   document.addEventListener("visibilitychange", syncVideo);
-  api.progress((j: Job) => {
+  offProgress = api.progress((j: Job) => {
     const x = data.value.rows.find((x) => x.id === j.id);
     if (x) x.job = j;
+    // 素材校验期间也同步新快照，避免切换页面后进度倒退。
+    const pending = pendingRows?.find((row) => row.id === j.id);
+    if (pending) pending.job = j;
     if (j.status === "done") void refresh();
   });
   await refresh();
@@ -886,7 +927,32 @@ onMounted(async () => {
             <SlidersHorizontal />
           </button>
         </div>
-        <button class="launch" :disabled="!!launching" @click="run(g)">
+        <button
+          v-if="homeJob"
+          class="launch task"
+          :title="t('打开更新中心', 'Open updates')"
+          @click="tab = 2"
+        >
+          <Pause v-if="homeJob.status === 'paused'" />
+          <ChevronRight v-else-if="homeJob.status === 'error'" />
+          <LoaderCircle
+            v-else-if="
+              homeJob.status === 'running' && homeJob.percent === undefined
+            "
+            class="spin"
+          />
+          <Download v-else />
+          {{ homeJob.text }}
+          <template v-if="homeJob.percent !== undefined">
+            <span>{{ homeJob.percent }}%</span>
+            <span class="task-track" aria-hidden="true">
+              <span
+                :style="{ transform: 'scaleX(' + homeJob.percent / 100 + ')' }"
+              ></span>
+            </span>
+          </template>
+        </button>
+        <button v-else class="launch" :disabled="!!launching" @click="run(g)">
           <LoaderCircle v-if="launching === g.id" class="spin" /><FolderOpen
             v-else-if="!g.ready && !g.direct && !g.source"
           /><Download v-else-if="!g.ready || g.update" /><Play
@@ -894,7 +960,8 @@ onMounted(async () => {
             fill="currentColor"
           />{{ launching === g.id ? t("正在启动", "Launching") : label(g) }}
         </button>
-        <small :title="!g.ready ? data.gamesDir : undefined">{{
+        <small v-if="homeJob">{{ homeJob.detail }}</small>
+        <small v-else :title="!g.ready ? data.gamesDir : undefined">{{
           !g.ready && !g.direct && !g.source
             ? t("暂未适配月港安装", "Local installation required")
             : !g.ready && (g.direct || g.source)
@@ -1231,6 +1298,14 @@ onMounted(async () => {
             {{ t("保存网络设置", "Save network settings") }}
           </button>
         </details>
+        <label class="entry row"
+          >{{
+            t(
+              "启动游戏后收起到系统托盘",
+              "Hide to tray after launching a game",
+            )
+          }}<input type="checkbox" v-model="data.trayOnLaunch" @change="prefs"
+        /></label>
         <label class="entry row"
           >{{ t("启动时检查游戏更新", "Check for updates on startup")
           }}<input type="checkbox" v-model="data.auto" @change="prefs"

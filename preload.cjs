@@ -8,5 +8,9 @@ contextBridge.exposeInMainWorld("luna", {
     ipcRenderer.on("launcherProgress", listener);
     return () => ipcRenderer.off("launcherProgress", listener);
   },
-  progress: (fn) => ipcRenderer.on("progress", (_, p) => fn(p)),
+  progress: (fn) => {
+    const listener = (_, p) => fn(p);
+    ipcRenderer.on("progress", listener);
+    return () => ipcRenderer.off("progress", listener);
+  },
 });
