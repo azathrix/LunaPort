@@ -1,4 +1,4 @@
-import { latest, repo } from "./releases.mjs";
+import { compare, latest, repo } from "./releases.mjs";
 
 const screen = document.querySelector("#screen");
 const views = document.querySelectorAll("#views button");
@@ -18,19 +18,22 @@ const status = document.querySelector("#status"),
   download = document.querySelector("#download");
 try {
   const release = await latest(fetch);
-  if (release) {
+  const bundled = download.href.match(/\/download\/v([^/]+)\//)?.[1];
+  if (
+    release &&
+    !release.rc &&
+    (!bundled || compare(release.version, bundled) >= 0)
+  ) {
     download.href = release.url;
     document.querySelector("#notes").href =
       repo + "/releases/tag/v" + release.version;
     status.textContent =
       "v" +
       release.version +
-      (release.rc ? " 预览版" : " 正式版") +
-      " · x64 便携版 · " +
+      " 正式版 · x64 便携版 · " +
       (release.size / 1048576).toFixed(1) +
       " MiB";
-  } else status.textContent = "请到 GitHub 查看历史版本";
+  }
 } catch {
-  download.querySelector("span").textContent = "前往 GitHub 下载";
-  status.textContent = "暂时无法读取版本 · Windows x64 便携版";
+  // Keep the published stable download and its matching notes on API limits.
 }
