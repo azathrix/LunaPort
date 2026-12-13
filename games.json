@@ -129,7 +129,8 @@
     "visual": {
       "tap": 754910,
       "icon": "https://img-tc.tapimg.com/market/images/43e9d957644ca94e74896814c6081df4.jpg/_tap_appicon.jpg",
-      "art": "https://s.elementagames.com/uploads/file/20260624/3ae4043903b25b0ac443b70209ce4c06.jpg"
+      "art": "https://s.elementagames.com/uploads/file/20260624/3ae4043903b25b0ac443b70209ce4c06.jpg",
+      "backupArt": "https://img-tc.tapimg.com/market/images/fae392d4ab17fbcf720015f02e608198.png/_tap_banner.jpg"
     }
   },
   {

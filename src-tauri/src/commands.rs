@@ -174,6 +174,7 @@ fn directory(shared: &Shared, a: &V) -> Result<V> {
 pub fn dispatch(app: &App, shared: &Shared, op: &str, a: V) -> Result<V> {
     let id = s(&a["id"]);
     match op {
+        "artwork" => return artwork::resolve(app, shared, &a),
         "window" => {
             let w = app.get_webview_window("main").context("窗口不可用")?;
             match s(&a) {

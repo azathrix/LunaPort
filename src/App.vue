@@ -102,10 +102,11 @@ type State = {
   launcherAuto: boolean;
   trayOnLaunch: boolean;
   startupCheck?: boolean;
+  scanTest?: boolean;
   errors?: string[];
 };
 import { resolveArt, resetArt } from "./art";
-import harbor from "../site/harbor.jpg";
+import navigatorCover from "../site/navigator.jpg";
 const wallpaper = ref<HTMLVideoElement>();
 function syncVideo() {
   const video = wallpaper.value;
@@ -128,6 +129,7 @@ const catalog = shallowRef<Game[]>([]);
 let generation = 0;
 let pendingRows: Game[] | undefined;
 const incomplete = ref<Game[]>([]);
+const missingArt = ref(0);
 let catalogCount = 0;
 const startupError = ref("");
 const data = ref<State>({
@@ -201,13 +203,23 @@ function onMediaError(event: Event) {
   const target = event.target as HTMLMediaElement | HTMLImageElement;
   if (g.value && target.getAttribute("src") === art.value) hide(g.value);
 }
+const browsing = computed(
+  () => tab.value === 1 && !libraryLoading.value && !data.value.rows.length,
+);
+const catalogRegion = computed(() => {
+  if (picking.value) return pickServer.value;
+  if (browsing.value) return server.value === "global" ? "global" : "cn";
+  return "";
+});
 const choices = computed(() =>
   data.value.available.filter(
     (x) =>
-      x.region === pickServer.value &&
+      x.region === catalogRegion.value &&
       (x.name + x.brand + x.en)
         .toLowerCase()
-        .includes(search.value.trim().toLowerCase()),
+        .includes(
+          (picking.value ? search.value : query.value).trim().toLowerCase(),
+        ),
   ),
 );
 function hide(x: Game) {
@@ -222,15 +234,30 @@ function openPicker() {
   search.value = "";
   picking.value = true;
 }
-async function add(id: string) {
-  const r = await refresh("add", { id });
-  if (!r) return;
-  picking.value = false;
-  selected.value = id;
-  if (server.value !== "all") server.value = pickServer.value;
-  tab.value = 0;
-  query.value = "";
-  if (data.value.auto) void check(true);
+const adding = ref(false);
+async function add(id: string, install = false) {
+  if (adding.value) return;
+  adding.value = true;
+  try {
+    const r = await refresh("add", { id });
+    if (!r) return;
+    picking.value = false;
+    selected.value = id;
+    const game = data.value.rows.find((x) => x.id === id);
+    if (!game) {
+      notify(
+        t("已添加，游戏素材暂时无法加载", "Added. Artwork is unavailable."),
+      );
+      return;
+    }
+    if (server.value !== "all") server.value = game.region;
+    tab.value = 0;
+    query.value = "";
+    if (install && game.direct && !game.ready) await downloadGame(game);
+    if (data.value.auto) void check(true);
+  } finally {
+    adding.value = false;
+  }
 }
 async function scanGames() {
   if (scanning.value) return;
@@ -240,10 +267,21 @@ async function scanGames() {
   scanning.value = false;
   if (!r) return;
   const added = data.value.rows.filter((x) => !ids.has(x.id));
+  const count = data.value.rows.filter((x) => !x.custom && x.ready).length;
   notify(
     added.length
       ? t("已添加 ", "Added ") + added.map((x) => x.name).join("、")
-      : t("没有发现新游戏", "No new games found"),
+      : missingArt.value
+        ? t(
+            `已识别 ${missingArt.value} 款游戏，图标或封面未加载，请检查在线素材和代理设置`,
+            `Artwork unavailable for ${missingArt.value} games. Check artwork and proxy settings.`,
+          )
+        : count
+          ? t(
+              `已识别 ${count} 款已安装游戏，均在游戏库中`,
+              `${count} installed games already in your library`,
+            )
+          : t("没有发现新游戏", "No new games found"),
   );
   if (added.length && data.value.auto) void check(true);
 }
@@ -265,7 +303,7 @@ watch(
   },
   { flush: "post" },
 );
-const art = computed(() => (g.value ? g.value.picture : harbor));
+const art = computed(() => (g.value ? g.value.picture : navigatorCover));
 const t = (zh: string, en: string) => (data.value.lang === "en" ? en : zh);
 type Feed = {
   posts: { title: string; date: string; link: string }[];
@@ -326,27 +364,24 @@ function insertReady(list: Game[], row: Game, order: Map<string, number>) {
 }
 // Only verify artwork for the visible picker region. Late responses must not
 // restore entries removed by a scan, a selection or a change of region.
-watch(
-  [picking, pickServer, catalog],
-  async ([open, region, rows], _, cleanup) => {
-    if (!open) return;
-    data.value.available = [];
-    let active = true;
-    cleanup(() => (active = false));
-    catalogLoading.value = true;
-    const { lang, art: online } = data.value;
-    const candidates = rows.filter((x) => x.region === region);
-    const order = new Map(candidates.map((x, i) => [x.id, i]));
-    await Promise.all(
-      candidates.map(async (x) => {
-        const pair = await resolveArt(withFeed(x, lang), online);
-        if (!active || !pair) return;
-        insertReady(data.value.available, { ...x, ...pair }, order);
-      }),
-    );
-    if (active) catalogLoading.value = false;
-  },
-);
+watch([catalogRegion, catalog], async ([region, rows], _, cleanup) => {
+  if (!region) return;
+  data.value.available = [];
+  let active = true;
+  cleanup(() => (active = false));
+  catalogLoading.value = true;
+  const { lang, art: online } = data.value;
+  const candidates = rows.filter((x) => x.region === region);
+  const order = new Map(candidates.map((x, i) => [x.id, i]));
+  await Promise.all(
+    candidates.map(async (x) => {
+      const pair = await resolveArt(withFeed(x, lang), online);
+      if (!active || !pair) return;
+      insertReady(data.value.available, { ...x, ...pair }, order);
+    }),
+  );
+  if (active) catalogLoading.value = false;
+});
 
 async function refresh(action = "load", arg?: any) {
   const result = await call(action, arg);
@@ -386,6 +421,9 @@ async function refresh(action = "load", arg?: any) {
     if (current !== generation) return;
     libraryLoading.value = false;
     incomplete.value = all.filter((x: Game) => x.custom && !complete.has(x));
+    missingArt.value = all.filter(
+      (x: Game) => !x.custom && !complete.has(x),
+    ).length;
     if (initial) {
       result.rows = data.value.rows;
     } else {
@@ -672,9 +710,10 @@ async function refreshFeed() {
     const pair = await resolveArt(
       {
         ...withFeed(row, lang),
-        picture: row.picture?.startsWith("http://asset.localhost/")
-          ? row.picture
-          : undefined,
+        picture:
+          row.picture?.startsWith("http://asset.localhost/") && row.bg
+            ? row.picture
+            : undefined,
       },
       true,
     );
@@ -710,6 +749,8 @@ async function saveNetwork() {
     const result = await call("proxies", networkDraft.value);
     if (!result) return;
     data.value.proxies = result;
+    resetArt();
+    await refresh();
     networkDraft.value = JSON.parse(JSON.stringify(result));
     notify(
       t(
@@ -873,7 +914,20 @@ async function loadLibrary() {
   if (!(await refresh())) return;
   await nextTick();
   if (data.value.startupCheck === false) {
-    await api.selfTest(catalogCount, data.value.version);
+    if (data.value.scanTest) {
+      const expected = data.value.rows.length;
+      const scanned = await refresh("scan");
+      await nextTick();
+      await api.scanTest(
+        catalogCount,
+        data.value.version,
+        scanned ? expected : 0,
+      );
+      return;
+    }
+    await api.selfTest(catalogCount, data.value.version, data.value.art, () =>
+      refresh("remove", { id: "local-test" }),
+    );
     return;
   }
   if (data.value.auto) void check(true);
@@ -915,7 +969,14 @@ async function loadLibrary() {
         loop
         muted
       ></video>
-      <img v-else class="wall" :src="art" :key="art" @error="onMediaError" />
+      <img
+        v-else
+        class="wall"
+        :class="{ welcome: !g }"
+        :src="art"
+        :key="art"
+        @error="onMediaError"
+      />
     </Transition>
     <div class="shade" :class="{ solid: tab }"></div>
     <header data-tauri-drag-region>
@@ -1019,12 +1080,25 @@ async function loadLibrary() {
         <Plus />
       </button>
     </aside>
-    <section v-if="!g && tab !== 3" class="hero">
+    <section v-if="!g && tab === 0" class="hero">
       <div class="title">
         <small>✦　LUNAPORT</small>
         <h1>{{ t("我的游戏", "My games") }}</h1>
         <p v-if="libraryLoading" role="status">
           {{ t("正在加载游戏…", "Loading games…") }}
+        </p>
+        <p v-else-if="missingArt" role="status">
+          {{
+            t(
+              `已识别 ${missingArt} 款游戏，图标或封面暂不可用。`,
+              `Artwork unavailable for ${missingArt} detected games.`,
+            )
+          }}
+          <button @click="tab = 3">
+            {{
+              t("检查在线素材和代理设置", "Check artwork and proxy settings")
+            }}
+          </button>
         </p>
         <p v-else>
           {{
@@ -1209,7 +1283,23 @@ async function loadLibrary() {
           </button></template
         >
       </div>
-      <div v-if="tab === 1" class="row filters">
+      <div v-if="browsing" class="row filters">
+        <button
+          v-for="region in ['cn', 'global']"
+          :key="region"
+          :data-region="region"
+          :class="{ current: catalogRegion === region }"
+          :aria-pressed="catalogRegion === region"
+          @click="server = region"
+        >
+          {{ region === "cn" ? t("国服", "CN") : t("外服", "Global") }}
+        </button>
+        <span class="fill"></span>
+        <button @click="edit()">
+          <FolderOpen />{{ t("自定义游戏", "Custom game") }}
+        </button>
+      </div>
+      <div v-else-if="tab === 1" class="row filters">
         <button
           v-for="m in regions"
           :key="m.id"
@@ -1221,8 +1311,52 @@ async function loadLibrary() {
           {{ m.label }}
         </button>
       </div>
+      <div v-if="browsing" class="grid library discover">
+        <button
+          v-for="x in choices"
+          :key="x.id"
+          :data-choice="x.id"
+          class="card"
+          :data-install="x.direct && !x.ready"
+          :disabled="adding"
+          :style="{ '--tile': x.color }"
+          @click="add(x.id, x.direct && !x.ready)"
+        >
+          <img class="cover" :src="x.picture" alt="" @error="hide(x)" />
+          <img class="badge" :src="x.icon" :alt="x.name" @error="hide(x)" />
+          <div>
+            <strong>{{ x.name }}</strong>
+            <p>
+              {{
+                x.direct && !x.ready
+                  ? t("添加并安装", "Add and install")
+                  : t("添加到游戏库", "Add to library")
+              }}
+            </p>
+          </div>
+          <Download v-if="x.direct && !x.ready" /><Plus v-else />
+        </button>
+        <p v-if="catalogLoading" role="status">
+          {{ t("正在加载游戏目录…", "Loading game catalog…") }}
+        </p>
+        <div v-else-if="!choices.length" class="no-match">
+          <p>
+            {{
+              query
+                ? t("没有匹配的游戏", "No results")
+                : t(
+                    "游戏素材暂不可用，请检查在线素材和代理设置。",
+                    "Check artwork and proxy settings.",
+                  )
+            }}
+          </p>
+          <button v-if="!query" @click="tab = 3">
+            <Settings />{{ t("设置", "Settings") }}
+          </button>
+        </div>
+      </div>
       <TransitionGroup
-        v-if="tab === 1"
+        v-else-if="tab === 1"
         tag="div"
         class="grid library"
         name="tiles"
@@ -1280,9 +1414,11 @@ async function loadLibrary() {
         <div v-if="!visible.length" key="empty" class="no-match">
           <p>
             {{
-              query
-                ? t("没有匹配的游戏", "No results")
-                : t("还没有添加这个区服的游戏", "No games in this region")
+              libraryLoading
+                ? t("正在加载游戏…", "Loading games…")
+                : query
+                  ? t("没有匹配的游戏", "No results")
+                  : t("还没有添加这个区服的游戏", "No games in this region")
             }}
           </p>
           <button v-if="!query" @click="openPicker">
@@ -1296,6 +1432,18 @@ async function loadLibrary() {
             >{{ t("新游戏安装到 ", "New games in ") }}{{ data.gamesDir }}</span
           >
           <button @click="tab = 3">{{ t("更改", "Change") }}</button>
+        </div>
+        <div v-if="!data.rows.length" class="no-match">
+          <p>
+            {{
+              libraryLoading
+                ? t("正在加载游戏…", "Loading games…")
+                : t("暂无下载或更新任务", "No downloads or updates")
+            }}
+          </p>
+          <button class="primary browse-games" @click="tab = 1">
+            <LayoutGrid />{{ t("前往游戏库", "Browse games") }}
+          </button>
         </div>
         <div
           v-for="x in [

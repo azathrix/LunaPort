@@ -1,4 +1,5 @@
 #![windows_subsystem = "windows"]
+mod artwork;
 mod catalog;
 mod commands;
 mod launch;
@@ -144,13 +145,34 @@ async fn call(app: App, db: tauri::State<'_, Shared>, action: String, arg: V) ->
     .map_err(|e| e.to_string())
 }
 #[tauri::command]
-fn ready(app: App, db: tauri::State<'_, Shared>, count: usize, version: String, rendered: bool) {
-    if db.lock().test {
+fn ready(
+    app: App,
+    db: tauri::State<'_, Shared>,
+    count: usize,
+    version: String,
+    rendered: bool,
+    displayed: Option<usize>,
+) {
+    let db = db.lock();
+    if db.test {
+        let matches_library = if std::env::args_os().any(|a| a == "--scan-library") {
+            let ids = db.ids();
+            println!(
+                "Scanned {}, visible {}",
+                ids.len(),
+                displayed.unwrap_or_default()
+            );
+            displayed == Some(ids.len()) && !ids.is_empty()
+        } else {
+            displayed.is_none() && db.ids().is_empty()
+        };
+        drop(db);
         app.exit(
             if count == catalog::GAMES.len()
                 && count > 0
                 && version == VERSION
                 && rendered
+                && matches_library
                 && launch::ASSIST.starts_with(b"MZ")
                 && release::UPDATER.starts_with(b"MZ")
             {
@@ -166,6 +188,11 @@ fn profile() -> Result<PathBuf> {
     ensure!(base.is_absolute(), "AppData 路径无效");
     Ok(base.join("LunaPort"))
 }
+fn local_profile() -> Result<PathBuf> {
+    let base = PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA unavailable")?);
+    ensure!(base.is_absolute(), "LocalAppData 路径无效");
+    Ok(base.join("LunaPort"))
+}
 fn boot(test: bool) -> Result<()> {
     let temp = if test {
         Some(tempfile::tempdir()?)
@@ -177,8 +204,18 @@ fn boot(test: bool) -> Result<()> {
     } else {
         profile()?
     };
+    let scan_test = test && std::env::args_os().any(|a| a == "--scan-library");
+    if scan_test {
+        fs::create_dir_all(&home)?;
+        fs::copy(profile()?.join("library.json"), home.join("library.json"))?;
+    }
     let mut db = Library::open(home, test)?;
-    if test {
+    if scan_test {
+        db.found = V::Null;
+        db.data["auto"] = json!(false);
+        db.data["launcherAuto"] = json!(false);
+    } else if test {
+        db.data["art"] = json!(std::env::args_os().any(|a| a == "--online-catalog"));
         // A local image with spaces and non-ASCII characters exercises both
         // asset scoping and WebView2 decoding without external network access.
         let file = db.home.join("月港 test.png");
@@ -197,9 +234,7 @@ fn boot(test: bool) -> Result<()> {
     let webview = if let Some(tmp) = &temp {
         tmp.path().join("webview")
     } else {
-        PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA unavailable")?)
-            .join("LunaPort")
-            .join("WebView2")
+        local_profile()?.join("WebView2")
     };
     builder
         .manage(Arc::new(Mutex::new(db)))
@@ -223,7 +258,7 @@ fn boot(test: bool) -> Result<()> {
             if test {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_secs(35));
+                    std::thread::sleep(Duration::from_secs(if scan_test { 80 } else { 35 }));
                     handle.exit(2);
                 });
             } else {

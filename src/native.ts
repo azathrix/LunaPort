@@ -28,6 +28,13 @@ function listen<T>(name: string, callback: (payload: T) => void): Off {
 }
 
 export const api = {
+  async artwork(id: string, key: string, refresh: boolean) {
+    const file = await core.invoke<string>("call", {
+      action: "artwork",
+      arg: { id, key, refresh },
+    });
+    return core.convertFileSrc(file) + (refresh ? "?retry=" + Date.now() : "");
+  },
   async call(action: string, arg: unknown = {}) {
     const value = await core.invoke<any>("call", { action, arg });
     for (const row of value?.rows ?? []) {
@@ -40,7 +47,23 @@ export const api = {
     return value;
   },
   // Only the isolated --self-test session disables startupCheck.
-  async selfTest(count: number, version: string) {
+  async scanTest(count: number, version: string, expected: number) {
+    document.querySelector<HTMLElement>("nav button:nth-child(2)")?.click();
+    await Promise.resolve();
+    const displayed = document.querySelectorAll("[data-game]").length;
+    await core.invoke<void>("ready", {
+      count,
+      version,
+      rendered: expected > 0 && expected === displayed,
+      displayed,
+    });
+  },
+  async selfTest(
+    count: number,
+    version: string,
+    online: boolean,
+    clearFixture: () => Promise<unknown>,
+  ) {
     const find = (selector: string) => {
       const element = document.querySelector<HTMLElement>(selector);
       if (!element) throw new Error(selector);
@@ -49,6 +72,19 @@ export const api = {
     const click = async (selector: string) => {
       find(selector).click();
       await Promise.resolve();
+    };
+    const checkCatalog = async (region: string) => {
+      const selector = ".discover [data-install='true']";
+      for (let i = 0; i < 100; i++) {
+        if (document.querySelector(selector)) break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      const card = find(selector);
+      if (card.dataset.choice?.endsWith("-global") !== (region === "global"))
+        throw new Error("Wrong region");
+      await Promise.all(
+        [...card.querySelectorAll("img")].map((image) => image.decode()),
+      );
     };
     let rendered = false;
     try {
@@ -66,6 +102,17 @@ export const api = {
       }
       await click("nav button:first-child");
       find(".hero");
+      await clearFixture();
+      await click("nav button:nth-child(2)");
+      find(".library.discover");
+      if (online) await checkCatalog("cn");
+      await click("[data-region='global']");
+      find("[data-region='global'][aria-pressed='true']");
+      if (online) await checkCatalog("global");
+      await click("nav button:nth-child(3)");
+      find(".panel .path-row");
+      await click(".browse-games");
+      find(".library.discover");
       rendered = true;
     } finally {
       await core.invoke<void>("ready", { count, version, rendered });

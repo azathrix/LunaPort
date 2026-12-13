@@ -63,6 +63,15 @@ main {
   z-index: -3;
   animation: appear 0.45s;
 }
+.wall.welcome {
+  scale: -1 1;
+  object-position: center 26%;
+}
+.wall.welcome + .shade:not(.solid) {
+  background:
+    linear-gradient(90deg, #070d25dc, #070d2585 33%, transparent 58%),
+    linear-gradient(#060c2499, transparent 20%, transparent 66%, #060c2580);
+}
 .shade {
   z-index: -2;
   background:

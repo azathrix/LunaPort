@@ -237,11 +237,23 @@ impl Library {
                     item.as_object_mut().unwrap().remove(key);
                 }
                 item["direct"] = json!(item["entry"].is_string());
+                let id = s(&g["id"]);
+                let exe = self.data["items"][id]["exe"]
+                    .as_str()
+                    .or(self.found[id]["exe"].as_str());
+                item["ready"] = json!(exe.is_some_and(|e| Path::new(e).is_file()));
                 item
             })
             .collect();
-        let mut out = json!({"rows":rows,"available":available,"version":VERSION,"startupCheck":!self.test,
-    "last":ids.iter().find(|id|self.data["last"]==**id).or(ids.first()).cloned().unwrap_or_default(),"proxies":net::normalize(&self.data["proxies"])?});
+        let last = ids
+            .iter()
+            .find(|id| self.data["last"] == **id)
+            .or(ids.first());
+        let mut out = json!({
+            "rows": rows, "available": available, "version": VERSION, "startupCheck": !self.test,
+            "scanTest": self.test && std::env::args_os().any(|a| a == "--scan-library"),
+            "last": last.cloned().unwrap_or_default(), "proxies": net::normalize(&self.data["proxies"])?
+        });
         for k in [
             "auto",
             "art",

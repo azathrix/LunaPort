@@ -22,10 +22,17 @@ impl Library {
     pub fn open(home: PathBuf, test: bool) -> Result<Self> {
         fs::create_dir_all(&home)?;
         let file = home.join("library.json");
-        let mut data = json!({"items":{},"auto":!test,"art":!test,"managed":false,"lang":"zh","last":"genshin","launcherAuto":!test,"trayOnLaunch":true,"reduced":false});
+        let mut data = json!({
+            "librarySchema": 1, "items": {}, "auto": !test, "art": !test, "managed": false,
+            "lang": "zh", "last": "genshin", "launcherAuto": !test,
+            "trayOnLaunch": true, "reduced": false
+        });
+        let mut migrate = false;
         if file.try_exists()? {
-            let old: V = serde_json::from_slice(&fs::read(&file)?)
-                .context("游戏库解析失败，原文件已保留")?;
+            let bytes = fs::read(&file)?;
+            let old: V =
+                serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))
+                    .context("游戏库解析失败，原文件已保留")?;
             ensure!(old["items"].is_object(), "游戏库格式不正确");
             for k in ["membership", "activity"] {
                 ensure!(old[k].is_null() || old[k].is_object(), "游戏库格式不正确")
@@ -33,8 +40,22 @@ impl Library {
             data.as_object_mut()
                 .unwrap()
                 .extend(old.as_object().unwrap().clone());
+            // Electron and Tauri share this directory. Keep old installation roots
+            // in place and save the exact pre-upgrade bytes before the first write.
+            if old.get("librarySchema").is_none() {
+                let backup = home.join("library.pre-1.1.json");
+                if !backup.try_exists()? {
+                    let mut tmp = tempfile::NamedTempFile::new_in(&home)?;
+                    tmp.write_all(&bytes)?;
+                    tmp.as_file().sync_all()?;
+                    tmp.persist_noclobber(&backup)
+                        .context("无法备份旧版游戏库，原文件已保留")?;
+                }
+                ensure!(backup.is_file(), "无法备份旧版游戏库，原文件已保留");
+                migrate = true;
+            }
         }
-        Ok(Self {
+        let mut db = Self {
             home,
             data,
             found: json!({}),
@@ -50,7 +71,11 @@ impl Library {
             installing: false,
             updating: false,
             candidate: None,
-        })
+        };
+        if migrate {
+            db.edit(|_| {})?;
+        }
+        Ok(db)
     }
     pub fn edit(&mut self, change: impl FnOnce(&mut V)) -> Result<()> {
         let mut next = self.data.clone();

@@ -67,6 +67,41 @@ fn persistence_preserves_legacy_fields_and_activity() -> Result<()> {
     Ok(())
 }
 #[test]
+fn electron_upgrade_is_lossless_and_idempotent() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let home = tmp.path().join("LunaPort");
+    let config = home.join("library.json");
+    let exe = home
+        .join("packages/local-abc")
+        .join("a".repeat(64))
+        .join("game.exe");
+    file(&exe, b"old install")?;
+    let old = json!({
+        "items":{"local-abc":{"exe":exe,"name":"旧游戏","source":"https://example.org/test.json","local":"1.0"}},
+        "membership":{"wuwa":true,"genshin":false},
+        "activity":{"wuwa":{"launches":[now()]}}, "last":"wuwa",
+        "lang":"en", "proxies":{"launcher":{"mode":"system"}},
+        "gamesDir":tmp.path().join("games"),"cacheDir":tmp.path().join("parts"),
+        "art":true,"extra":{"preserve":true}
+    });
+    let bytes = serde_json::to_vec(&old)?;
+    file(&config, &bytes)?;
+    let mut db = Library::open(home.clone(), false)?;
+    for (key, value) in old.as_object().unwrap() {
+        assert_eq!(db.data[key], *value);
+    }
+    assert_eq!(db.game("wuwa")?["plays"], 1);
+    assert!(yes(&db.game("local-abc")?["managedInstall"]));
+    assert_eq!(db.data["trayOnLaunch"], true);
+    assert_eq!(db.data["librarySchema"], 1);
+    db.add("rail")?;
+    let again = Library::open(home.clone(), false)?;
+    assert!(again.game("rail").is_ok());
+    assert_eq!(fs::read(home.join("library.pre-1.1.json"))?, bytes);
+    assert_eq!(fs::read(exe)?, b"old install");
+    Ok(())
+}
+#[test]
 fn invalid_library_is_never_overwritten() -> Result<()> {
     let (tmp, db) = fixture()?;
     let p = db.home.join("library.json");
