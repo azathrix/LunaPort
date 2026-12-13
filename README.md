@@ -10,10 +10,12 @@
   <a href="https://github.com/azathrix/LunaPort/issues">反馈问题</a>
 </p>
 
-![月港主页显示游戏更新进度](site/update.jpg)
-<p align="center"><sub><a href="https://github.com/azathrix/LunaPort/releases/latest">最新正式版</a> · <a href=".github/releases/v1.1.1.md">1.1.1 更新说明</a> · <a href=".github/releases/v1.1.0.md">1.1.0 迁移说明</a> · 客户端截图使用演示数据</sub></p>
+![月港 1.1.1 首次启动界面](site/start.jpg)
+<p align="center"><sub><a href="https://github.com/azathrix/LunaPort/releases/tag/v1.1.1">1.1.1 正式版</a> · <a href=".github/releases/v1.1.1.md">更新说明</a> · 客户端截图使用演示数据</sub></p>
 
-> **旧版本无法检查更新时**　请从上方下载链接获取正式版 EXE，退出旧版再打开。游戏库和配置会保留。
+**1.1.1 正式版** 使用 Rust 和 Tauri 2，Windows x64 单文件约 12 MiB，运行需要 [Microsoft Edge WebView2](https://developer.microsoft.com/microsoft-edge/webview2/)。空库也能按区服选游戏并安装。白银之城国服现可扫描、查看本地版本和缓存公告，启动与更新仍由官方启动器完成。
+
+> **从旧版升级**　点标题栏「立即更新」。若无法检查更新，等游戏任务结束后从托盘退出旧版，再打开新版 EXE。首次迁移前会备份旧游戏库。同一台电脑、同一 Windows 账户下，改名或移动 EXE 仍会沿用 AppData 中的游戏库和设置。
 
 ## 从这里开始
 
@@ -21,7 +23,7 @@
 2. **添加游戏**　扫描本机或点左栏「＋」。空库也可以直接进入「游戏库」，选择国服或外服，点击「添加并安装」下载支持的游戏。已有游戏可点「定位游戏」选择对应区服的 EXE。
 3. **更新和启动**　点「更新」在主页看进度，再点进度条进入更新中心。最小化月港会收进系统托盘，后台下载继续。单击托盘图标恢复，右键可退出。启动游戏后默认也会收进托盘，可在设置里关闭这一自动行为。
 
-[查看首次启动界面](site/start.jpg)　·　[查看更新中心](site/queue.jpg)　·　[网络代理](#网络代理)　·　[开发与验证](#开发与验证)
+[查看主页更新进度](site/update.jpg)　·　[查看更新中心](site/queue.jpg)　·　[网络代理](#网络代理)　·　[开发与验证](#开发与验证)
 
 ## 支持情况
 
@@ -80,7 +82,7 @@
 | 游戏库和设置 | `%APPDATA%\LunaPort\library.json` |
 | 首次迁移前的旧版游戏库 | `%APPDATA%\LunaPort\library.pre-1.1.json` |
 | 内置游戏图标和封面缓存 | `%LOCALAPPDATA%\LunaPort\Artwork` |
-| 1.1.0 的 WebView2 缓存 | `%LOCALAPPDATA%\LunaPort\WebView2` |
+| WebView2 缓存 | `%LOCALAPPDATA%\LunaPort\WebView2` |
 
 - 先关闭游戏。在更新中心选择「检查更新」或「全部更新」，后者只处理已安装、有新版且支持更新的游戏。未适配游戏可在游戏设置中添加可信的兼容清单。
 - 在设置中分别更改安装和缓存目录。已有安装不迁移，排队或暂停的任务保持原路径，失败重试会重新读取设置。清理临时目录可能导致重新下载。
@@ -88,7 +90,7 @@
 - 右键游戏卡片或点击「…」进入设置。「移出游戏库」保留文件，重新扫描不会自动加回。自定义条目移出后需要重新配置。
 - **卸载前请备份存档。** 月港安装或清单托管的专用目录会整体移到回收站，包括历史版本和目录内存档。发现共用路径或未知顶层内容会停止操作。外部安装请使用「系统卸载」或厂商工具。
 - 关闭月港后可直接删除便携版 EXE。请保留仍需使用的游戏目录和用户配置。
-- 1.1.0 使用 Rust、Tauri 2 和系统的 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。只需一个 EXE。首次切换前请从托盘退出旧版。同一台电脑、同一 Windows 账户下，移动或重命名 EXE 后仍会读取原游戏库、绑定、启动记录和设置。自选图片和游戏仍从原路径读取。不同电脑之间不会自动同步。
+- 移动或重命名 EXE 后仍会读取原游戏库、绑定、启动记录和设置。自选图片和游戏仍从原路径读取。不同电脑之间不会自动同步。
 - 从 1.0 或旧预览版升级时，月港先备份原始游戏库，再补齐新版设置。自动更新与手动替换 EXE 走同一流程。迁移不会移动游戏目录，也不会把之前手动移出的游戏加回来。
 
 </details>
@@ -187,7 +189,7 @@ git tag v1.1.2
 git push --atomic origin main v1.1.2
 ```
 
-GitHub Actions 在 Windows 上测试、构建、自检并发布 EXE 和 SHA256SUMS.txt。带 -rc.N 的标签自动标记为预览版。可随版本提交 `.github/releases/<标签>.md` 作为更新说明，缺省时由 GitHub 自动生成。官网和客户端会从同一仓库读取发行记录，无需修改下载链接。
+GitHub Actions 在 Windows 上测试、构建、自检并发布 EXE 和 SHA256SUMS.txt。带 -rc.N 的标签自动标记为预览版。可随版本提交 `.github/releases/<标签>.md` 作为更新说明，缺省时由 GitHub 自动生成。官网和客户端会自动读取发行记录。发布正式版时同步更新 site/index.html 中的备用下载链接、更新日志和版本提示，确认附件可下载后再部署官网。
 
 如果标签已存在但发布失败，可在 Actions → Publish LunaPort → Run workflow 输入原标签重试。也可将已有版本标签写入 .github/release-retry.txt 并推送到 main。重试始终检出标签对应的源码，不覆盖已发布的版本。
 
