@@ -10,10 +10,12 @@
     "build": "vue-tsc --noEmit && vite build",
     "dev": "npm run build && electron .",
     "test": "node --test tests/*.test.cjs",
-    "pack": "npm run build && electron-builder --win portable --x64"
+    "pack": "npm run build && electron-builder --win nsis --x64 --publish never"
   },
   "build": {
     "afterPack": "./build/updater.cjs",
+    "afterSign": "./build/runtime.cjs",
+    "electronLanguages": ["en-US", "zh-CN", "zh-TW"],
     "appId": "io.github.azathrix.lunaport",
     "files": [
       "dist/**/*",
@@ -30,7 +32,11 @@
     "win": {
       "icon": "build/icon.ico"
     },
-    "portable": {
+    "nsis": {
+      "script": "build/portable.nsi",
+      "differentialPackage": false,
+      "packElevateHelper": false,
+      "preCompressedFileExtensions": [],
       "artifactName": "LunaPort-${version}-${arch}.exe"
     },
     "directories": {

@@ -39,3 +39,4 @@ module.exports = ({ appOutDir, electronPlatformName }) => {
   launchAssist(directory);
 };
 module.exports.launchAssist = launchAssist;
+module.exports.compile = compile;

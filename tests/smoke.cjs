@@ -19,6 +19,62 @@ module.exports = async (w, app) => {
       );
     }
     await new Promise((r) => w.webContents.once("did-finish-load", r));
+    if (process.env.LUNAPORT_SLOW_ART === "1") {
+      const path = require("node:path");
+      const assert = require("node:assert/strict");
+      assert.equal((await js("window.luna.call('load')")).rows.length, 0);
+      await js("window.luna.call('prefs',{art:true,auto:false})");
+      const local = {
+        name: "Local smoke",
+        iconPath: path.resolve("site/avatar.png"),
+        bg: path.resolve("site/harbor.jpg"),
+        source: "https://example.invalid/manifest.json",
+      };
+      await js("window.luna.call('save'," + JSON.stringify(local) + ")");
+      await js("window.luna.call('add',{id:'silver'})");
+      const delayed = require("../games.json").find(
+        (x) => x.id === "silver",
+      ).visual;
+      const requests = new Set();
+      const held = [];
+      w.webContents.session.webRequest.onBeforeRequest(
+        { urls: ["https://*/*"] },
+        (req, cb) => {
+          requests.add(req.url);
+          if ([delayed.art, delayed.icon].includes(req.url)) held.push(cb);
+          else cb({ cancel: true });
+        },
+      );
+      const ready = new Promise((r) =>
+        w.webContents.once("did-finish-load", r),
+      );
+      w.webContents.reload();
+      await ready;
+      for (let i = 0; i < 60; i++) {
+        if (
+          held.length &&
+          (await js("!!document.querySelector('[data-rail]')"))
+        )
+          break;
+        await wait(50);
+      }
+      assert.deepEqual(requests, new Set([delayed.art, delayed.icon]));
+      assert.equal(
+        await js("document.querySelector('[data-rail] img').alt"),
+        local.name,
+      );
+      assert.equal(
+        await js("!!document.querySelector('[data-rail=silver]')"),
+        false,
+      );
+      await js("document.querySelector('.add').click()");
+      await wait(300);
+      assert(requests.size > 2);
+      for (const cb of held) cb({ cancel: true });
+      log("SLOW ART OK");
+      app.quit();
+      return;
+    }
     for (let i = 0; i < 100; i++) {
       if (await js("!!document.querySelector('main .add')")) break;
       await wait(150);
@@ -46,6 +102,12 @@ module.exports = async (w, app) => {
     ]) {
       if (selector)
         await js('document.querySelector("' + selector + '").click()');
+      if (name === "add")
+        for (let i = 0; i < 200; i++) {
+          if (!(await js("!!document.querySelector('.picker [role=status]')")))
+            break;
+          await wait(100);
+        }
       await js(
         "document.getAnimations().forEach(a=>{if(a.effect.getTiming().iterations!==Infinity)a.finish()})",
       );

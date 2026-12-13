@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted, onUnmounted } from "vue";
+import { computed, ref, shallowRef, watch, onMounted, onUnmounted } from "vue";
 import {
   LayoutGrid,
   Download,
@@ -96,6 +96,7 @@ type State = {
   errors?: string[];
 };
 import { resolveArt, resetArt } from "./art";
+import harbor from "../site/harbor.jpg";
 const wallpaper = ref<HTMLVideoElement>();
 function syncVideo() {
   const video = wallpaper.value;
@@ -113,6 +114,8 @@ function syncVideo() {
     });
 }
 const catalogLoading = ref(false);
+const libraryLoading = ref(false);
+const catalog = shallowRef<Game[]>([]);
 let generation = 0;
 let pendingRows: Game[] | undefined;
 const incomplete = ref<Game[]>([]);
@@ -253,7 +256,7 @@ watch(
   },
   { flush: "post" },
 );
-const art = computed(() => (g.value ? g.value.picture : "./harbor.png"));
+const art = computed(() => (g.value ? g.value.picture : harbor));
 const t = (zh: string, en: string) => (data.value.lang === "en" ? en : zh);
 type Feed = {
   posts: { title: string; date: string; link: string }[];
@@ -306,6 +309,35 @@ async function call(action: string, arg: any = { id: g.value?.id }) {
     notify(String(e).split("Error: ").pop() || String(e));
   }
 }
+// Preserve the original tie-break order without waiting for slower images.
+function insertReady(list: Game[], row: Game, order: Map<string, number>) {
+  const index = list.findIndex((x) => order.get(x.id)! > order.get(row.id)!);
+  list.splice(index < 0 ? list.length : index, 0, row);
+}
+// Only verify artwork for the visible picker region. Late responses must not
+// restore entries removed by a scan, a selection or a change of region.
+watch(
+  [picking, pickServer, catalog],
+  async ([open, region, rows], _, cleanup) => {
+    if (!open) return;
+    data.value.available = [];
+    let active = true;
+    cleanup(() => (active = false));
+    catalogLoading.value = true;
+    const { lang, art: online } = data.value;
+    const candidates = rows.filter((x) => x.region === region);
+    const order = new Map(candidates.map((x, i) => [x.id, i]));
+    await Promise.all(
+      candidates.map(async (x) => {
+        const pair = await resolveArt(withFeed(x, lang), online);
+        if (!active || !pair) return;
+        insertReady(data.value.available, { ...x, ...pair }, order);
+      }),
+    );
+    if (active) catalogLoading.value = false;
+  },
+);
+
 async function refresh(action = "load", arg?: any) {
   const result = await call(action, arg);
   if (result) {
@@ -316,29 +348,41 @@ async function refresh(action = "load", arg?: any) {
     const current = ++generation;
     const all: Game[] = result.rows;
     pendingRows = all;
-    // 未添加的游戏在后台核验素材，避免某张远程图片阻塞整个窗口。
     const waiting: Game[] = result.available;
-    catalogLoading.value = true;
+    result.available = [];
+    const initial = !loaded.value;
+    const order = initial ? new Map(all.map((x, i) => [x.id, i])) : null;
+    if (initial) {
+      data.value = { ...result, rows: [] };
+      catalog.value = waiting;
+      selected.value = result.last;
+      networkDraft.value = JSON.parse(JSON.stringify(result.proxies));
+      document.title = "LunaPort v" + result.version;
+      libraryLoading.value = !!all.length;
+      loaded.value = true;
+      if (result.launcherAuto && result.startupCheck) void launcherUpdate();
+    }
     const complete = new Set<Game>();
     await Promise.all(
       all.map(async (x) => {
         const pair = await resolveArt(withFeed(x, result.lang), result.art);
-        if (pair) {
+        if (pair && current === generation) {
           Object.assign(x, pair);
           complete.add(x);
+          if (order) insertReady(data.value.rows, x, order);
         }
       }),
     );
-    incomplete.value = result.rows.filter(
-      (x: Game) => x.custom && !complete.has(x),
-    );
-    result.rows = result.rows.filter((x: Game) => complete.has(x));
     if (current !== generation) return;
-    result.available = data.value.available.filter(
-      (row) =>
-        waiting.some((x) => x.id === row.id) && data.value.art === result.art,
-    );
-    data.value = result;
+    libraryLoading.value = false;
+    incomplete.value = all.filter((x: Game) => x.custom && !complete.has(x));
+    if (initial) {
+      result.rows = data.value.rows;
+    } else {
+      result.rows = all.filter((x) => complete.has(x));
+      data.value = result;
+      catalog.value = waiting;
+    }
     pendingRows = undefined;
     if (
       server.value === "local" &&
@@ -346,25 +390,6 @@ async function refresh(action = "load", arg?: any) {
     )
       server.value = "all";
     if (result.rows.length <= 5) expanded.value = false;
-    // 先展示已通过校验的区服，避免外服 CDN 超时阻塞国服列表。
-    const catalog = ["cn", "global"].map(async (region) => {
-      const rows = waiting.filter((x) => x.region === region);
-      const valid = await Promise.all(
-        rows.map(async (x) => {
-          const pair = await resolveArt(withFeed(x, result.lang), result.art);
-          if (pair) Object.assign(x, pair);
-          return !!pair;
-        }),
-      );
-      if (current !== generation) return;
-      data.value.available = [
-        ...data.value.available.filter((x) => x.region !== region),
-        ...rows.filter((_, i) => valid[i]),
-      ];
-    });
-    void Promise.all(catalog).then(() => {
-      if (current === generation) catalogLoading.value = false;
-    });
   }
   return result;
 }
@@ -819,12 +844,6 @@ onMounted(async () => {
     if (pending) pending.job = j;
     if (j.status === "done") void refresh();
   });
-  await refresh();
-  selected.value = data.value.last;
-  networkDraft.value = JSON.parse(JSON.stringify(data.value.proxies));
-  loaded.value = true;
-  document.title = "LunaPort v" + data.value.version;
-  api.ready(catalogCount);
   offLauncher = api.launcherProgress((p: number) => {
     if (downloadPercent.value === null) return;
     downloadPercent.value = p;
@@ -833,7 +852,8 @@ onMounted(async () => {
         ? t("正在校验新版…", "Verifying update…")
         : t("正在下载 ", "Downloading ") + p + "%";
   });
-  if (data.value.launcherAuto && data.value.startupCheck) void launcherUpdate();
+  await refresh();
+  api.ready(catalogCount);
   if (data.value.auto) void check(true);
 });
 </script>
@@ -974,7 +994,10 @@ onMounted(async () => {
       <div class="title">
         <small>✦　LUNAPORT</small>
         <h1>{{ t("我的游戏", "My games") }}</h1>
-        <p>
+        <p v-if="libraryLoading" role="status">
+          {{ t("正在加载游戏…", "Loading games…") }}
+        </p>
+        <p v-else>
           {{
             t(
               "扫描已安装的游戏，或从目录中挑选想玩的游戏。",
@@ -982,7 +1005,7 @@ onMounted(async () => {
             )
           }}
         </p>
-        <div class="row">
+        <div v-if="!libraryLoading" class="row">
           <button class="primary" @click="scanGames">
             <ScanLine />{{ t("扫描本机", "Scan PC") }}</button
           ><button @click="openPicker">

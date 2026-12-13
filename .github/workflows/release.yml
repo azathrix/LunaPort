@@ -43,8 +43,7 @@ jobs:
           if ($env:RELEASE_TAG -cne "v$version" -or $version -notmatch '^\d+\.\d+\.\d+(-rc\.\d+)?$') { throw "Version mismatch" }
       - run: npm ci
       - run: npm test
-      - run: npm run build
-      - run: npx --no-install electron-builder --win portable --x64 --publish never
+      - run: npm run pack
       - name: Verify and publish portable build
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,8 +51,17 @@ jobs:
           $tag = $env:RELEASE_TAG
           $exe = "LunaPort-$($tag.Substring(1))-x64.exe"
           Set-Location release
-          $p = Start-Process -FilePath (Resolve-Path $exe).Path -ArgumentList '--self-test' -PassThru -WindowStyle Hidden
-          if (!$p.WaitForExit(90000) -or $p.ExitCode -ne 0) { throw "Portable self-test failed" }
+          # Hosted runners may put TEMP on another drive. Exercise atomic cache
+          # promotion here, rather than the cross-volume temporary fallback.
+          $env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
+          $cached = Join-Path $env:LOCALAPPDATA 'LunaPort/Runtime-test/LunaPort.exe'
+          foreach ($pass in 1..2) {
+            $p = Start-Process -FilePath (Resolve-Path $exe).Path -ArgumentList '--self-test' -PassThru -WindowStyle Hidden
+            if (!$p.WaitForExit(90000) -or $p.ExitCode -ne 0) { throw "Portable self-test failed" }
+            $created = (Get-Item -LiteralPath $cached -ErrorAction Stop).CreationTimeUtc
+            if ($pass -eq 1) { $first = $created }
+            elseif ($created -ne $first) { throw "Runtime cache was not reused" }
+          }
           "$((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())  $exe" | Set-Content SHA256SUMS.txt -Encoding ascii
           $flags = @()
           if ($tag.Contains('-rc.')) { $flags += '--prerelease' }

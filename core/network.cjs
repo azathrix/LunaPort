@@ -1,6 +1,5 @@
 const { MessageChannel } = require("node:worker_threads");
 
-const { Agent, ProxyAgent } = require("undici");
 const scopes = ["launcher", "cn", "global", "local"];
 function parseAddress(raw) {
   if (typeof raw !== "string" || raw.length > 300) throw Error("无效代理地址");
@@ -55,6 +54,7 @@ function network(config, resolve) {
     } else if (config.mode === "custom") proxy = parseAddress(config.address);
 
     if (!agents.has(proxy)) {
+      const { Agent, ProxyAgent } = require("undici");
       agents.set(proxy, proxy ? new ProxyAgent(proxy) : new Agent());
     }
     try {
