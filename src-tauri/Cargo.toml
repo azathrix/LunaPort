@@ -1,0 +1,46 @@
+[package]
+name = "lunaport"
+version = "1.1.0"
+edition = "2021"
+license = "GPL-3.0"
+
+[[bin]]
+name = "LunaPort"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+tauri = { version = "2.13", features = ["tray-icon", "protocol-asset"] }
+tauri-plugin-single-instance = "2"
+anyhow = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking","rustls-tls","socks","system-proxy","gzip"] }
+url = "2"
+regex = "1"
+semver = "1"
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.11"
+md-5 = "0.11"
+prost = "0.14"
+zstd = "0.13"
+rfd = "0.15"
+tempfile = "3"
+trash = "5"
+parking_lot = "0.12"
+base64 = "0.22"
+windows-sys = { version = "0.61", features = ["Win32_UI_Shell","Win32_UI_WindowsAndMessaging","Win32_Storage_FileSystem"] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+strip = true
+opt-level = "s"
+lto = "thin"
+codegen-units = 8
+
+[profile.dev]
+debug = 0

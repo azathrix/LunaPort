@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 
-// The portable NSIS process owns the EXE until Electron AND its extraction cleanup exit.
+// Wait for the verified running image to exit before replacing the portable EXE.
 internal static class Updater
 {
     static string Digest(string path)

@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch, onMounted, onUnmounted } from "vue";
+import {
+  computed,
+  ref,
+  shallowRef,
+  watch,
+  nextTick,
+  onMounted,
+  onUnmounted,
+} from "vue";
+import { api } from "./native";
 import {
   LayoutGrid,
   Download,
@@ -120,7 +129,7 @@ let generation = 0;
 let pendingRows: Game[] | undefined;
 const incomplete = ref<Game[]>([]);
 let catalogCount = 0;
-const api = (window as any).luna;
+const startupError = ref("");
 const data = ref<State>({
   gamesDir: "",
   cacheDir: "",
@@ -306,6 +315,7 @@ async function call(action: string, arg: any = { id: g.value?.id }) {
   try {
     return await api.call(action, JSON.parse(JSON.stringify(arg)));
   } catch (e) {
+    if (action === "load" && !loaded.value) startupError.value = String(e);
     notify(String(e).split("Error: ").pop() || String(e));
   }
 }
@@ -483,11 +493,11 @@ async function pick(field: "exe" | "launcher" | "bg" | "iconPath") {
         .replace(/\.exe$/i, "");
   }
 }
-function drop(e: DragEvent) {
+function drop(file: string) {
   picking.value = false;
-  const f = e.dataTransfer?.files[0];
-  if (f && /\.exe$/i.test(f.name))
-    draft.value = { exe: api.path(f), name: f.name.slice(0, -4) };
+  const name = file.split(/[\\/]/).pop() || "";
+  if (/\.exe$/i.test(name))
+    draft.value = { exe: file, name: name.slice(0, -4) };
   else notify(t("请拖入 EXE 文件", "Drop an EXE file"));
 }
 function assisted(x: Game) {
@@ -662,7 +672,9 @@ async function refreshFeed() {
     const pair = await resolveArt(
       {
         ...withFeed(row, lang),
-        picture: row.picture?.startsWith("media:") ? row.picture : undefined,
+        picture: row.picture?.startsWith("http://asset.localhost/")
+          ? row.picture
+          : undefined,
       },
       true,
     );
@@ -823,7 +835,9 @@ async function launcherUpdate(download = false) {
     }
   }
 }
+const offDrop = api.drop(drop);
 onUnmounted(() => {
+  offDrop();
   ++feedGeneration;
   clearInterval(feedTimer);
   document.removeEventListener("visibilitychange", refreshVisibleFeed);
@@ -852,13 +866,29 @@ onMounted(async () => {
         ? t("正在校验新版…", "Verifying update…")
         : t("正在下载 ", "Downloading ") + p + "%";
   });
-  await refresh();
-  api.ready(catalogCount);
-  if (data.value.auto) void check(true);
+  await loadLibrary();
 });
+async function loadLibrary() {
+  startupError.value = "";
+  if (!(await refresh())) return;
+  await nextTick();
+  if (data.value.startupCheck === false) {
+    await api.selfTest(catalogCount, data.value.version);
+    return;
+  }
+  if (data.value.auto) void check(true);
+}
 </script>
 <template>
-  <div v-if="!loaded" class="boot">
+  <div v-if="startupError" class="boot failure">
+    <strong>无法载入游戏库</strong>
+    <small>{{ startupError }}</small>
+    <div>
+      <button @click="loadLibrary">重试</button>
+      <button @click="call('window', 'close')">退出</button>
+    </div>
+  </div>
+  <div v-else-if="!loaded" class="boot">
     <img class="portrait" src="/avatar.png" /><img
       class="wordmark"
       src="/logo.png"
@@ -869,8 +899,6 @@ onMounted(async () => {
     v-if="loaded"
     :class="{ reduced: data.reduced }"
     :style="{ '--accent': g?.color || '#ffe0a1' }"
-    @dragover.prevent
-    @drop.prevent="drop"
     @keydown.esc="
       draft = null;
       picking = false;
@@ -890,9 +918,10 @@ onMounted(async () => {
       <img v-else class="wall" :src="art" :key="art" @error="onMediaError" />
     </Transition>
     <div class="shade" :class="{ solid: tab }"></div>
-    <header>
-      <strong
-        ><img class="portrait" src="/avatar.png" /><img
+    <header data-tauri-drag-region>
+      <strong data-tauri-drag-region
+        ><img data-tauri-drag-region class="portrait" src="/avatar.png" /><img
+          data-tauri-drag-region
           class="wordmark"
           src="/logo.png"
           alt="LunaPort"

@@ -15,7 +15,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,7 +43,9 @@ jobs:
           if ($env:RELEASE_TAG -cne "v$version" -or $version -notmatch '^\d+\.\d+\.\d+(-rc\.\d+)?$') { throw "Version mismatch" }
       - run: npm ci
       - run: npm test
+      - run: rustup show active-toolchain
       - run: npm run pack
+      - run: npm run test:native
       - name: Verify and publish portable build
         env:
           GH_TOKEN: ${{ github.token }}
@@ -51,17 +53,11 @@ jobs:
           $tag = $env:RELEASE_TAG
           $exe = "LunaPort-$($tag.Substring(1))-x64.exe"
           Set-Location release
-          # Hosted runners may put TEMP on another drive. Exercise atomic cache
-          # promotion here, rather than the cross-volume temporary fallback.
-          $env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
-          $cached = Join-Path $env:LOCALAPPDATA 'LunaPort/Runtime-test/LunaPort.exe'
-          foreach ($pass in 1..2) {
-            $p = Start-Process -FilePath (Resolve-Path $exe).Path -ArgumentList '--self-test' -PassThru -WindowStyle Hidden
-            if (!$p.WaitForExit(90000) -or $p.ExitCode -ne 0) { throw "Portable self-test failed" }
-            $created = (Get-Item -LiteralPath $cached -ErrorAction Stop).CreationTimeUtc
-            if ($pass -eq 1) { $first = $created }
-            elseif ($created -ne $first) { throw "Runtime cache was not reused" }
-          }
+          $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "LunaPort portable")
+          $copy = Copy-Item -LiteralPath $exe -Destination (Join-Path $dir.FullName 'LunaPort.exe') -PassThru
+          $p = Start-Process -FilePath $copy.FullName -WorkingDirectory $dir.FullName -ArgumentList '--self-test' -PassThru -WindowStyle Hidden
+          if (!$p.WaitForExit(90000) -or $p.ExitCode -ne 0) { throw "Portable self-test failed" }
+          if (@(Get-ChildItem -LiteralPath $dir.FullName -Force).Count -ne 1) { throw "Unexpected files next to launcher" }
           "$((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())  $exe" | Set-Content SHA256SUMS.txt -Encoding ascii
           $flags = @()
           if ($tag.Contains('-rc.')) { $flags += '--prerelease' }

@@ -11,7 +11,7 @@
 </p>
 
 ![月港主页显示游戏更新进度](site/update.jpg)
-<p align="center"><sub><a href=".github/releases/v1.0.0.md">v1.0.0 正式版更新说明</a> · 客户端截图使用演示数据</sub></p>
+<p align="center"><sub><a href="https://github.com/azathrix/LunaPort/releases/latest">最新正式版</a> · <a href=".github/releases/v1.1.0.md">1.1.0 迁移说明</a> · 客户端截图使用演示数据</sub></p>
 
 > **旧版本无法检查更新时**　请从上方下载链接获取正式版 EXE，退出旧版再打开。游戏库和配置会保留。
 
@@ -75,7 +75,7 @@
 | 游戏安装目录 | `%USERPROFILE%\Games\LunaPort` |
 | 临时下载目录 | `%TEMP%\LunaPort\Downloads` |
 | 游戏库和设置 | `%APPDATA%\LunaPort\library.json` |
-| 开发版运行缓存 | `%LOCALAPPDATA%\LunaPort\Runtime` |
+| 1.1.0 的 WebView2 缓存 | `%LOCALAPPDATA%\LunaPort\WebView2` |
 
 - 先关闭游戏。在更新中心选择「检查更新」或「全部更新」，后者只处理已安装、有新版且支持更新的游戏。未适配游戏可在游戏设置中添加可信的兼容清单。
 - 在设置中分别更改安装和缓存目录。已有安装不迁移，排队或暂停的任务保持原路径，失败重试会重新读取设置。清理临时目录可能导致重新下载。
@@ -83,7 +83,7 @@
 - 右键游戏卡片或点击「…」进入设置。「移出游戏库」保留文件，重新扫描不会自动加回。自定义条目移出后需要重新配置。
 - **卸载前请备份存档。** 月港安装或清单托管的专用目录会整体移到回收站，包括历史版本和目录内存档。发现共用路径或未知顶层内容会停止操作。外部安装请使用「系统卸载」或厂商工具。
 - 关闭月港后可直接删除便携版 EXE。请保留仍需使用的游戏目录和用户配置。
-- 当前开发版首次启动或程序更新后会解压约 313 MiB 的运行文件。再次启动时逐个核对 SHA-256，校验通过即可复用。缓存被占用、无法写入或与临时目录跨盘时，可能只使用当次的临时解压文件。完全退出月港后可以删除 Runtime 目录，下次启动会重建。已发布的 1.0.0 仍使用临时解压。
+- 1.1.0 使用 Rust、Tauri 2 和系统的 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。只需一个 EXE。首次切换前请从托盘退出旧版。同一台电脑、同一 Windows 账户下，移动或重命名 EXE 后仍会读取原游戏库、绑定、启动记录和设置。自选图片和游戏仍从原路径读取。不同电脑之间不会自动同步。
 
 </details>
 
@@ -102,7 +102,7 @@
 
 从 RC9 起，发现新版时点击标题栏或设置页的 **立即更新**。月港核对文件大小和 GitHub 提供的 SHA-256，退出后由独立的 Windows 更新程序替换便携版 EXE 并自动重启。原路径和快捷方式保留，实际版本见窗口左上角。
 
-- 请先完成或取消游戏任务，包括暂停的下载。启动器目录需要可写。解压开发版会将新版保存到下载目录并打开。
+- 请先完成或取消游戏任务，包括暂停的下载。启动器目录需要可写，更新时会在旁边临时暂存新版本，替换成功后清理。
 - 正式版只接收正式版，预览版也接收后续 RC。月港按版本号比较，不依赖列表顺序。可在设置中关闭启动检查。
 - 从 1.0.0 正式版起，月港优先读取 GitHub Releases 网页、附件摘要和下载响应中的精确文件大小，页面读取失败时再查询 GitHub API。RC9 和 RC10 仍通过 API 检查更新。
 - 当前便携版没有代码签名。请从本项目发布页下载，哈希校验无法证明发布者身份。
@@ -111,7 +111,7 @@
 
 打开「设置 → 网络代理」，按需配置 **月港更新、国服、外服、自定义游戏** 并保存。默认直连，可跟随系统或填写 HTTP、HTTPS、SOCKS5 地址，如 `http://127.0.0.1:7890`。不支持在地址中填写账号和密码。
 
-只影响月港发起的检查和下载，不修改 Windows 或游戏内网络。系统模式使用目标站点的首选路由。已有下载可暂停再继续以应用新设置。遇到 GitHub 限流时，请按提示等待额度恢复。
+只影响月港发起的检查和下载，不修改 Windows 或游戏内网络。系统模式由 Rust 网络库读取代理配置，使用自动配置脚本时可改填固定代理。已有下载可暂停再继续以应用新设置。遇到 GitHub 限流时，请按提示等待额度恢复。
 
 ## 给自己的游戏接入更新
 
@@ -135,7 +135,7 @@ node scripts/manifest.cjs D:\Builds\Demo bin/Demo.exe 1.0.0
 
 清单需要 2 至 4 段数字版本、入口和文件列表。每项包含 path、同源 url、正整数字节数 size 与小写 sha256。单清单最多 8 MiB、2 万个非空文件。服务端支持 Range 时可以续传。仅使用可信发布者的清单，校验哈希无法证明发布者身份。自动下载默认关闭，可在设置启用。下载完成不会自动运行程序。
 
-程序在 Electron 用户数据目录保存 `library.json`，旧版 `packages` 中已安装的游戏沿用原路径。每个清单有独立目录，全部文件校验成功后才切换入口。请预留新版本的完整空间。旧版和未完成分片会保留，取消任务和移出游戏库均不删除文件。适合将存档放在独立目录的便携游戏。
+程序在 `%APPDATA%\LunaPort` 保存 `library.json`，旧版 `packages` 中已安装的游戏沿用原路径。每个清单有独立目录，全部文件校验成功后才切换入口。请预留新版本的完整空间。旧版和未完成分片会保留，取消任务和移出游戏库均不删除文件。适合将存档放在独立目录的便携游戏。
 
 </details>
 
@@ -144,21 +144,21 @@ node scripts/manifest.cjs D:\Builds\Demo bin/Demo.exe 1.0.0
 <details>
 <summary>本地运行、测试与打包</summary>
 
-Windows x64，已用 Node.js 26 和 npm 11 验证。打包时 build/updater.cjs 使用 Windows 自带的 .NET Framework 4.x C# 编译器生成无窗口更新程序。
+Windows x64 构建需要 Node.js 26、npm 11、Rust stable MSVC、Visual Studio C++ 构建工具和 Windows SDK。界面运行需要 WebView2。构建脚本用 .NET Framework 4.x 的 C# 编译器生成图标、托管启动和原位更新助手，随 EXE 内嵌，运行时按需释放到临时目录或用户数据目录。
 
 ```powershell
 npm ci
 npm test
-npm run dev
 npm run pack
+npm run test:native
 ```
 
 - `npm run build` 运行 Vue 类型检查和 Vite 构建。
-- `npm run pack` 使用自定义 NSIS 便携脚本生成 `release/LunaPort-<版本>-x64.exe`，不会安装或创建快捷方式。本地构建默认未签名。
-- 构建后设置环境变量 `LUNAPORT_SMOKE=1` 并运行 `npm run dev`，可用独立临时配置进行隐藏窗口测试。测试截图位于忽略目录 work，请勿提交个人游戏库截图。
-- 成品支持 `--self-test`，用临时配置检查窗口、内置目录和更新程序是否打包。退出码 0 代表通过，不会启动游戏。自检使用单独的 `%LOCALAPPDATA%\LunaPort\Runtime-test` 缓存。连续运行两次可以验证复用效果。
-- 开发环境同时设置 `LUNAPORT_SMOKE=1`、`LUNAPORT_EMPTY=1` 和 `LUNAPORT_SLOW_ART=1` 后运行 `npm run dev`，可验证单款游戏的图片延迟时其他游戏能否显示，以及目录是否按需加载。
-- 新增默认目录项可参考 [games.json](games.json)。版本查询由 [core](core) 内的适配模块实现。只接受数据型清单，导入配置不执行脚本。
+- `npm run dev` 编译界面并启动本地 Rust 调试版，共用当前账户的游戏库。
+- `npm run pack` 生成未签名的 `release/LunaPort-<版本>-x64.exe`，界面和资源嵌入二进制文件。
+- `npm test` 运行原有 Node 回归用例。`npm run test:native` 运行 Rust 测试，需先构建前端。默认跳过读取用户库副本和访问线上服务的测试。
+- 成品支持 `--self-test`，使用临时目录和隐藏窗口检查 Vue 渲染、本地图片、游戏目录、版本与内嵌助手。退出码 0 代表通过，不会启动游戏。
+- 新增默认目录项可参考 [games.json](games.json)。[scripts/native-assets.cjs](scripts/native-assets.cjs) 在编译期从 [core](core) 导出区服与安装入口。桌面运行逻辑在 [src-tauri/src](src-tauri/src)，界面通过 [src/native.ts](src/native.ts) 调用。导入清单不执行脚本。
 
 </details>
 
@@ -167,14 +167,17 @@ npm run pack
 <details>
 <summary>GitHub Actions 与 Pages 发布流程</summary>
 
-在最新的 main 分支上执行以下命令。示例为下一次修订版，预览版可使用 1.0.1-rc.1。标签需与 package.json 一致。
+在最新的 main 分支上执行以下命令。示例为下一次修订版，预览版可使用 1.1.1-rc.1。标签需与 package.json 和 src-tauri/Cargo.toml 一致。
 
 ```sh
-npm version 1.0.1 --no-git-tag-version
-git add package.json package-lock.json
-git commit -m "更新月港版本至 1.0.1"
-git tag v1.0.1
-git push --atomic origin main v1.0.1
+npm version 1.1.1 --no-git-tag-version
+# 同步修改 src-tauri/Cargo.toml 的 package.version 为 1.1.1
+npm run build
+cargo check --manifest-path src-tauri/Cargo.toml
+git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+git commit -m "更新月港版本至 1.1.1"
+git tag v1.1.1
+git push --atomic origin main v1.1.1
 ```
 
 GitHub Actions 在 Windows 上测试、构建、自检并发布 EXE 和 SHA256SUMS.txt。带 -rc.N 的标签自动标记为预览版。可随版本提交 `.github/releases/<标签>.md` 作为更新说明，缺省时由 GitHub 自动生成。官网和客户端会从同一仓库读取发行记录，无需修改下载链接。

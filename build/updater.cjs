@@ -13,6 +13,7 @@ function compile(directory, name, references = []) {
       "/target:winexe",
       "/optimize+",
       "/codepage:65001",
+      ...(name === "Icon" ? ["/r:System.Drawing.dll"] : []),
       ...references.map(
         (ref) => "/r:" + path.join(path.dirname(compiler), "WPF", ref + ".dll"),
       ),
@@ -32,11 +33,4 @@ function launchAssist(directory) {
     "WindowsBase",
   ]);
 }
-module.exports = ({ appOutDir, electronPlatformName }) => {
-  if (electronPlatformName !== "win32") return;
-  const directory = path.join(appOutDir, "resources");
-  compile(directory, "Updater");
-  launchAssist(directory);
-};
-module.exports.launchAssist = launchAssist;
-module.exports.compile = compile;
+module.exports = { compile, launchAssist };
