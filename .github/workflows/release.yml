@@ -45,10 +45,25 @@ jobs:
       - run: npm test
       - run: rustup show active-toolchain
       - run: npm run pack
-      - run: npm run test:native
+      # Windows can shorten the profile temp path to RUNNER~1. The fixtures
+      # need the full path for comparisons with canonical and process paths.
+      - name: Run native tests
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          npm run test:native | Tee-Object -FilePath "$env:RUNNER_TEMP/native-tests.log"
+          $result = $LASTEXITCODE
+          if ($result) {
+            Select-String -Path "$env:RUNNER_TEMP/native-tests.log" -Pattern '^test ([\w:]+) \.\.\. FAILED$' |
+              ForEach-Object { Write-Output "::error::Failed Rust test $($_.Matches[0].Groups[1].Value)" }
+            exit $result
+          }
       - name: Verify and publish portable build
         env:
           GH_TOKEN: ${{ github.token }}
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: |
           $tag = $env:RELEASE_TAG
           $exe = "LunaPort-$($tag.Substring(1))-x64.exe"
