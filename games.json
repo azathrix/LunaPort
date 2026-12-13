@@ -124,7 +124,8 @@
     "en": "SILVER PALACE",
     "brand": "乐元素",
     "site": "https://silverpalace.cn/",
-    "exe": "SilverPalace/SilverPalace.exe",
+    "exe": "SilverPalaceLauncherCN/Silver Palace/SilverPalaceClient.exe",
+    "launcher": "SilverPalaceLauncherCN/Launcher.exe",
     "color": "#ffd4cb",
     "visual": {
       "tap": 754910,

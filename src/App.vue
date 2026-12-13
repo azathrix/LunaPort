@@ -543,6 +543,8 @@ function assisted(x: Game) {
 }
 function status(x: Game) {
   if (assisted(x)) return t("官方启动器托管", "Assisted launch");
+  if (x.id === "silver" && x.local && !x.source)
+    return t("本地版本 ", "Local version ") + x.local;
   if (x.launcherOnly) return t("通过官方启动器启动", "Official launcher");
   if (!x.ready && (x.direct || x.source)) return t("未安装", "Not installed");
 
@@ -585,6 +587,8 @@ async function downloadGame(x: Game) {
   await refresh("download", { id: x.id });
 }
 function label(x: Game) {
+  if (x.id === "silver" && !x.source && x.ready && !x.launcherOnly)
+    return t("定位官方启动器", "Locate launcher");
   if ((x.direct || x.source) && (!x.ready || x.update)) return installLabel(x);
   if (x.launcherOnly) return t("打开启动器", "Open launcher");
   if (x.ready || assisted(x)) return t("开始游戏", "Play");
@@ -627,6 +631,11 @@ async function start(x: Game, official: boolean) {
   }
 }
 async function run(x: Game) {
+  if (x.id === "silver" && !x.source && x.ready && !x.launcherOnly) {
+    edit(x);
+    await pick("launcher");
+    return;
+  }
   if (activeJob(x)) {
     tab.value = 2;
     return;
@@ -694,7 +703,11 @@ async function refreshFeed() {
   const current = ++feedGeneration;
   const x = g.value;
   const { lang, art: online } = data.value;
-  if (!x || !online || !(x.biz || x.id === "wuwa" || x.id === "wuwa-global")) {
+  if (
+    !x ||
+    !online ||
+    !(x.biz || x.id === "wuwa" || x.id === "wuwa-global" || x.id === "silver")
+  ) {
     news.value = [];
     return;
   }
@@ -705,6 +718,7 @@ async function refreshFeed() {
     if (!feed || current !== feedGeneration) return;
     feeds.set(key, feed);
     news.value = feed.posts;
+    if (x.id === "silver") return;
     const row = g.value;
     if (!row || row.id !== x.id) return;
     const pair = await resolveArt(
@@ -1223,6 +1237,9 @@ async function loadLibrary() {
           />{{ launching === g.id ? t("正在启动", "Launching") : label(g) }}
         </button>
         <small v-if="homeJob">{{ homeJob.detail }}</small>
+        <small v-else-if="g.id === 'silver' && g.local && !g.source">{{
+          status(g)
+        }}</small>
         <small v-else-if="g.launcherOnly && g.canAssist">{{
           t(
             "可在游戏设置中开启托管启动",

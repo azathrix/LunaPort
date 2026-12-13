@@ -120,6 +120,9 @@ pub fn branch_matches(g: &V, b: &V) -> bool {
     b["biz"] == g["biz"] && (!g["branchId"].is_string() || b["id"] == g["branchId"])
 }
 pub fn post_allowed(g: &V, link: &str) -> bool {
+    if g["id"] == "silver" {
+        return silver::allowed(link);
+    }
     let Ok(u) = https(link) else { return false };
     if u.port().is_some() {
         return false;

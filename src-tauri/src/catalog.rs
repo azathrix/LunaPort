@@ -64,9 +64,13 @@ pub fn scan() -> V {
             }
         }
     }
-    scan_at(&roots)
+    scan_locations(&roots, true)
 }
+#[cfg(test)]
 pub fn scan_at(roots: &[PathBuf]) -> V {
+    scan_locations(roots, false)
+}
+fn scan_locations(roots: &[PathBuf], system: bool) -> V {
     let mut locations = json!({});
     let find = |s: &str| {
         roots
@@ -76,6 +80,10 @@ pub fn scan_at(roots: &[PathBuf]) -> V {
     };
     for g in GAMES.iter() {
         let id = s(&g["id"]);
+        if id == "silver" {
+            locations[id] = silver::scan(roots, system);
+            continue;
+        }
         let mut exe = find(s(&g["exe"]));
         let mut launcher = if g["region"] == "global" {
             None
@@ -190,6 +198,8 @@ impl Library {
         );
         if !ready {
             g["local"] = V::Null
+        } else if id == "silver" && !g["source"].is_string() {
+            g["local"] = json!(silver::version(path(&g["exe"])));
         } else if g["biz"].is_string() && !g["directRoot"].is_string() {
             g["local"] = json!(installed_version(path(&g["exe"])));
         }
@@ -276,6 +286,9 @@ pub fn media(app: &App, out: &mut V) -> Result<()> {
     let online = yes(&out["art"]);
     for g in out["rows"].as_array_mut().into_iter().flatten() {
         let mut bg = path(&g["bg"]).to_owned();
+        if bg.as_os_str().is_empty() && g["id"] == "silver" {
+            bg = silver::background().unwrap_or_default();
+        }
         if bg.as_os_str().is_empty() && g["id"] == "azur" && yes(&g["ready"]) {
             if let Some(root) = path(&g["exe"]).parent().and_then(Path::parent) {
                 bg = fs::read_dir(root.join("AppData/MediaCache"))

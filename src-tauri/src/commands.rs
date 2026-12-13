@@ -286,6 +286,10 @@ pub fn dispatch(app: &App, shared: &Shared, op: &str, a: V) -> Result<V> {
                     if !yes(&db.data["art"]) || yes(&g["custom"]) {
                         return Ok(V::Null);
                     }
+                    if id == "silver" {
+                        drop(db);
+                        return Ok(silver::feed());
+                    }
                     let proxy = db.proxy(s(&g["region"]))?;
                     let lang = s(&db.data["lang"]).to_owned();
                     drop(db);

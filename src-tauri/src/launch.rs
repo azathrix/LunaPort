@@ -116,6 +116,16 @@ pub fn official(g: &V) -> Option<Launch> {
     let name = basename(exe);
     let launcher = path(&g["launcher"]);
     let mut plan = match (s(&g["id"]), name.as_str()) {
+        ("silver", _) => {
+            // The CN client is normally spawned with launcher-provided options.
+            // Let the installed launcher supply them, never replay a game command line.
+            let file = if name == "launcher.exe" {
+                exe
+            } else {
+                launcher
+            };
+            entry(file, "")
+        }
         ("nte", "" | "htgame.exe" | "ntelauncher.exe")
         | ("endfield", "endfield.exe" | "launcher.exe") => {
             let (expect, args) = if g["id"] == "nte" {

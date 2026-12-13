@@ -11,7 +11,7 @@
 </p>
 
 ![月港主页显示游戏更新进度](site/update.jpg)
-<p align="center"><sub><a href="https://github.com/azathrix/LunaPort/releases/latest">最新正式版</a> · <a href=".github/releases/v1.1.0.md">1.1.0 迁移说明</a> · 客户端截图使用演示数据</sub></p>
+<p align="center"><sub><a href="https://github.com/azathrix/LunaPort/releases/latest">最新正式版</a> · <a href=".github/releases/v1.1.1.md">1.1.1 更新说明</a> · <a href=".github/releases/v1.1.0.md">1.1.0 迁移说明</a> · 客户端截图使用演示数据</sub></p>
 
 > **旧版本无法检查更新时**　请从上方下载链接获取正式版 EXE，退出旧版再打开。游戏库和配置会保留。
 
@@ -35,12 +35,15 @@
 | 无限暖暖 | 暂不支持 | 国服定位安装根目录的 `launcher.exe`，月港会尝试用最新版本的 `xstarter.exe` 启动 |
 | 燕云十六声 | 暂不支持 | 国服可扫描 `yysls_medium` 和 `yysls_fast`，或定位对应版本的 `yysls.exe` |
 | 卡拉彼丘 | 暂不支持 | 国服定位根目录的 `CalabiYau.exe`，打开官方启动器后手动登录并启动 |
-| 白银之城、战双帕弥什 | 暂不支持 | 提供官网和手动绑定入口，默认路径待实机验证 |
+| 白银之城 | 暂不支持 | 国服可扫描已安装游戏、显示本地版本并打开官方启动器。手动定位时游戏选 `Silver Palace\SilverPalaceClient.exe`，启动器选安装根目录的 `Launcher.exe` |
+| 战双帕弥什 | 暂不支持 | 提供官网和手动绑定入口，默认路径待实机验证 |
 | 自定义游戏 | 取决于清单 | 拖入 EXE，补齐图标和背景。可选配 [HTTPS 更新清单](#给自己的游戏接入更新) |
 
 **游戏适配验证范围**　已验证资源清单和小文件下载。完整大包安装、启动、登录、额外语音和运行组件仍需逐款验证。请保留原游戏目录。需要官方登录、特殊参数或运行环境的游戏可手动打开官方启动器。
 
 ## 游戏管理
+
+白银之城国服从官方安装记录和常见目录识别游戏。月港优先显示自选背景，其次使用官方启动器缓存的配图。公告也来自本地官方缓存，打开官方启动器刷新后，切回月港重新查看。安装、更新和最终启动由官方启动器完成。
 
 ### 国服托管启动（实验性）
 
@@ -171,17 +174,17 @@ npm run test:native
 <details>
 <summary>GitHub Actions 与 Pages 发布流程</summary>
 
-在最新的 main 分支上执行以下命令。示例为下一次修订版，预览版可使用 1.1.1-rc.1。标签需与 package.json 和 src-tauri/Cargo.toml 一致。
+在最新的 main 分支上执行以下命令。示例为下一次修订版，预览版可使用 1.1.2-rc.1。标签需与 package.json 和 src-tauri/Cargo.toml 一致。
 
 ```sh
-npm version 1.1.1 --no-git-tag-version
-# 同步修改 src-tauri/Cargo.toml 的 package.version 为 1.1.1
+npm version 1.1.2 --no-git-tag-version
+# 同步修改 src-tauri/Cargo.toml 的 package.version 为 1.1.2
 npm run build
 cargo check --manifest-path src-tauri/Cargo.toml
 git add package.json package-lock.json src-tauri/Cargo.toml src-tauri/Cargo.lock
-git commit -m "更新月港版本至 1.1.1"
-git tag v1.1.1
-git push --atomic origin main v1.1.1
+git commit -m "更新月港版本至 1.1.2"
+git tag v1.1.2
+git push --atomic origin main v1.1.2
 ```
 
 GitHub Actions 在 Windows 上测试、构建、自检并发布 EXE 和 SHA256SUMS.txt。带 -rc.N 的标签自动标记为预览版。可随版本提交 `.github/releases/<标签>.md` 作为更新说明，缺省时由 GitHub 自动生成。官网和客户端会从同一仓库读取发行记录，无需修改下载链接。

@@ -8,6 +8,7 @@ mod net;
 mod plans;
 mod queue;
 mod release;
+mod silver;
 mod storage;
 #[cfg(test)]
 mod tests;
